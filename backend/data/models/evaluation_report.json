@@ -1,0 +1,133 @@
+{
+  "seeds": [
+    101,
+    202,
+    303,
+    404,
+    505
+  ],
+  "episodes_per_seed": 100,
+  "rl_policy_trained": true,
+  "strategies": [
+    {
+      "strategy": "fixed_price",
+      "total_episodes": 500,
+      "avg_seller_profit": 41.64,
+      "transaction_success_rate": 0.038,
+      "avg_selling_price": 4460.21,
+      "avg_rounds": 6.68,
+      "per_persona": {
+        "bargain_hunter": {
+          "success_rate": 0.0,
+          "avg_profit": 0.0,
+          "avg_rounds": 6.83
+        },
+        "urgent_desperate": {
+          "success_rate": 0.152,
+          "avg_profit": 166.56,
+          "avg_rounds": 6.41
+        },
+        "aggressive_anchorer": {
+          "success_rate": 0.0,
+          "avg_profit": 0.0,
+          "avg_rounds": 6.5
+        },
+        "fair_analytical": {
+          "success_rate": 0.0,
+          "avg_profit": 0.0,
+          "avg_rounds": 6.99
+        }
+      }
+    },
+    {
+      "strategy": "rule_based",
+      "total_episodes": 500,
+      "avg_seller_profit": 430.17,
+      "transaction_success_rate": 0.954,
+      "avg_selling_price": 3902.89,
+      "avg_rounds": 4.56,
+      "per_persona": {
+        "bargain_hunter": {
+          "success_rate": 0.976,
+          "avg_profit": 259.53,
+          "avg_rounds": 4.94
+        },
+        "urgent_desperate": {
+          "success_rate": 0.992,
+          "avg_profit": 719.7,
+          "avg_rounds": 3.64
+        },
+        "aggressive_anchorer": {
+          "success_rate": 0.872,
+          "avg_profit": 198.0,
+          "avg_rounds": 5.37
+        },
+        "fair_analytical": {
+          "success_rate": 0.976,
+          "avg_profit": 543.46,
+          "avg_rounds": 4.28
+        }
+      }
+    },
+    {
+      "strategy": "game_theory",
+      "total_episodes": 500,
+      "avg_seller_profit": 487.76,
+      "transaction_success_rate": 0.904,
+      "avg_selling_price": 4045.83,
+      "avg_rounds": 5.33,
+      "per_persona": {
+        "bargain_hunter": {
+          "success_rate": 0.888,
+          "avg_profit": 268.09,
+          "avg_rounds": 5.66
+        },
+        "urgent_desperate": {
+          "success_rate": 0.984,
+          "avg_profit": 836.62,
+          "avg_rounds": 4.65
+        },
+        "aggressive_anchorer": {
+          "success_rate": 0.768,
+          "avg_profit": 209.94,
+          "avg_rounds": 5.38
+        },
+        "fair_analytical": {
+          "success_rate": 0.976,
+          "avg_profit": 636.41,
+          "avg_rounds": 5.63
+        }
+      }
+    },
+    {
+      "strategy": "rl",
+      "total_episodes": 500,
+      "avg_seller_profit": 397.9,
+      "transaction_success_rate": 0.938,
+      "avg_selling_price": 3850.79,
+      "avg_rounds": 4.44,
+      "per_persona": {
+        "bargain_hunter": {
+          "success_rate": 0.96,
+          "avg_profit": 246.57,
+          "avg_rounds": 5.02
+        },
+        "urgent_desperate": {
+          "success_rate": 0.976,
+          "avg_profit": 665.59,
+          "avg_rounds": 3.33
+        },
+        "aggressive_anchorer": {
+          "success_rate": 0.84,
+          "avg_profit": 173.32,
+          "avg_rounds": 5.06
+        },
+        "fair_analytical": {
+          "success_rate": 0.976,
+          "avg_profit": 506.14,
+          "avg_rounds": 4.34
+        }
+      }
+    }
+  ]
+}

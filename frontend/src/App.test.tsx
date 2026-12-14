@@ -1,0 +1,164 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as apiClient from "./api/client";
+import { MarketplacePage } from "./pages/MarketplacePage";
+import { NegotiationPage } from "./pages/NegotiationPage";
+import { ResultsPage } from "./pages/ResultsPage";
+import App from "./App";
+
+vi.mock("./api/client");
+
+const mockHealth = {
+  status: "ok",
+  app_name: "BLACK MARKET AI",
+  database_dialect: "sqlite",
+  database_connected: true,
+  products_count: 6,
+  rag_chunks_count: 27,
+  rl_policy_trained: true,
+  gemini_configured: false,
+};
+
+const mockProducts = [
+  {
+    id: "11111111-1111-1111-1111-111111111111",
+    sku: "CYB-NEURO-X9",
+    name: "Kuroshio NeuroLink X9 Cortex Bridge",
+    category: "Neuralware",
+    specifications: { bandwidth_tbps: 4.8 },
+    base_market_price: 4200,
+    list_asking_price: 4830,
+    description: "Sub-millisecond neural interface bridge.",
+    stock_tier: "IN_STOCK",
+    demand_index: 0.78,
+    competition_index: 0.4,
+  },
+];
+
+describe("BLACK MARKET AI Frontend Pages", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(apiClient.fetchHealth).mockResolvedValue(mockHealth);
+    vi.mocked(apiClient.fetchProducts).mockResolvedValue(mockProducts);
+    vi.mocked(apiClient.fetchProduct).mockResolvedValue(mockProducts[0]);
+  });
+
+  it("renders Home overview with navigation and system readiness", async () => {
+    render(<App />);
+    expect(screen.getByText("BLACK MARKET AI")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText("27")).toBeInTheDocument();
+      expect(screen.getByText("Trained")).toBeInTheDocument();
+    });
+  });
+
+  it("renders Marketplace product cards", async () => {
+    render(
+      <MemoryRouter initialEntries={["/marketplace"]}>
+        <MarketplacePage />
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      expect(screen.getByText("Kuroshio NeuroLink X9 Cortex Bridge")).toBeInTheDocument();
+      expect(screen.getByText("$4,830")).toBeInTheDocument();
+    });
+  });
+
+  it("renders Negotiation workspace with chat and progress", async () => {
+    vi.mocked(apiClient.fetchSession).mockResolvedValue({
+      session_id: "22222222-2222-2222-2222-222222222222",
+      product_id: mockProducts[0].id,
+      product_sku: "CYB-NEURO-X9",
+      product_name: mockProducts[0].name,
+      status: "ACTIVE",
+      active_strategy: "hybrid",
+      current_round: 1,
+      max_rounds: 8,
+      initial_asking_price: 4830,
+      current_seller_price: 4690,
+      current_buyer_offer: 3900,
+      agreed_price: null,
+      est_buyer_wtp: 4400,
+      est_buyer_desperation: 0.45,
+      created_at: "2026-12-14T10:00:00Z",
+      updated_at: "2026-12-14T10:01:00Z",
+    });
+    vi.mocked(apiClient.fetchSessionHistory).mockResolvedValue({
+      session_id: "22222222-2222-2222-2222-222222222222",
+      status: "ACTIVE",
+      offers: [],
+      messages: [
+        {
+          round_number: 0,
+          sender: "seller",
+          content: "Asking price is $4,830.00.",
+          retrieved_doc_refs: [],
+          created_at: "2026-12-14T10:00:00Z",
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/negotiate/22222222-2222-2222-2222-222222222222"]}>
+        <Routes>
+          <Route path="/negotiate/:sessionId" element={<NegotiationPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Asking price is $4,830.00.")).toBeInTheDocument();
+      expect(screen.getByText("Round 1 / 8")).toBeInTheDocument();
+    });
+  });
+
+  it("renders post-game Results XAI and retrieved RAG docs", async () => {
+    vi.mocked(apiClient.fetchSessionAnalytics).mockResolvedValue({
+      session_id: "22222222-2222-2222-2222-222222222222",
+      product_name: mockProducts[0].name,
+      product_sku: "CYB-NEURO-X9",
+      status: "ACCEPTED",
+      active_strategy: "hybrid",
+      current_round: 2,
+      max_rounds: 8,
+      initial_asking_price: 4830,
+      final_or_current_price: 4400,
+      agreed_price: 4400,
+      est_buyer_wtp: 4550,
+      est_buyer_desperation: 0.55,
+      price_progression: [],
+      last_decision_trace: {
+        validated_action: "ACCEPT",
+        rationale: "Accepted above Nash bargaining price.",
+        game_theory: { nash_price: 4250, bargaining_power: 0.62, failure_probability: 0.12 },
+        rl_inference: { policy_trained: true, rl_used: true, state_key: "2|2|1|1|1|1|0|1" },
+        buyer_analysis: { pattern_tags: ["urgent_buyer"] },
+      },
+      retrieved_documents: [
+        {
+          doc_key: "product_faq.md",
+          title: "Product FAQ",
+          section: "NeuroLink X9",
+          excerpt: "Delivers 4.8 Tbps at 0.4 ms latency.",
+          rrf_score: 0.0328,
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/results/22222222-2222-2222-2222-222222222222"]}>
+        <Routes>
+          <Route path="/results/:sessionId" element={<ResultsPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Negotiation Completed — Deal Closed")).toBeInTheDocument();
+      expect(screen.getByText("Accepted above Nash bargaining price.")).toBeInTheDocument();
+      expect(screen.getByText(/Delivers 4.8 Tbps/)).toBeInTheDocument();
+    });
+  });
+});

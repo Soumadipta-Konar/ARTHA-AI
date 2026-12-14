@@ -1,0 +1,23 @@
+"""Pydantic schemas for administrative endpoints."""
+
+from typing import Optional
+
+from pydantic import BaseModel
+
+
+class RagIngestRequest(BaseModel):
+    """Optional parameters for admin Hybrid RAG ingestion."""
+
+    rebuild: bool = False
+    directory: Optional[str] = None
+
+
+class RagIngestResponse(BaseModel):
+    """Summary returned after an admin RAG ingestion or rebuild run."""
+
+    rebuild: bool
+    docs_processed: int
+    docs_skipped: int
+    chunks_added: int
+    chunks_skipped: int
+    total_chunks_in_store: int

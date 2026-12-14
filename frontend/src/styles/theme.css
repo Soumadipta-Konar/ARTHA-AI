@@ -1,0 +1,41 @@
+/*
+ * Central Theme Tokens — Easy to customize or switch to Cyberpunk!
+ * Default: Clean, calm Slate Studio theme.
+ * To enable the Cyberpunk preset globally, set `data-theme="cyberpunk"` on <html>
+ * in frontend/index.html or customize the variables below.
+ */
+
+:root {
+  --bg-base: #0f172a;
+  --bg-surface: #1e293b;
+  --bg-elevated: #263449;
+  --border-subtle: #334155;
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --accent-primary: #6366f1;
+  --accent-soft: rgba(99, 102, 241, 0.14);
+  --accent-secondary: #38bdf8;
+  --accent-success: #10b981;
+  --accent-warning: #f59e0b;
+  --accent-danger: #ef4444;
+  --card-shadow: 0 4px 20px rgba(2, 6, 23, 0.28);
+  --card-radius: 0.75rem;
+}
+
+/* Optional Cyberpunk Override Preset */
+[data-theme="cyberpunk"] {
+  --bg-base: #06080f;
+  --bg-surface: #0d1220;
+  --bg-elevated: #141c30;
+  --border-subtle: #1f2e4d;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --accent-primary: #00f0ff;
+  --accent-soft: rgba(0, 240, 255, 0.14);
+  --accent-secondary: #ff2a85;
+  --accent-success: #10b981;
+  --accent-warning: #ffb800;
+  --accent-danger: #ff3b5c;
+  --card-shadow: 0 0 22px rgba(0, 240, 255, 0.12);
+  --card-radius: 0.5rem;
+}

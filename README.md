@@ -308,11 +308,8 @@ Never commit actual API keys, credentials, or secrets to GitHub.
 
 ---
 
-## 📜 License
 
-This project is developed for educational, research, and hackathon purposes.
 
----
 
 <p align="center">
   <b>ARTHA AI</b><br>

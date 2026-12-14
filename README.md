@@ -285,7 +285,6 @@ Never commit actual API keys, credentials, or secrets to GitHub.
 
 ## 🔮 Future Enhancements
 
-- Multi-agent marketplace simulations (multiple competing sellers).
 - Deep RL policy approximation (DQN / PPO) beyond tabular Q-learning.
 - Multi-product bundle negotiations.
 - Persistent cloud deployment with managed PostgreSQL + `pgvector`.
@@ -296,9 +295,7 @@ Never commit actual API keys, credentials, or secrets to GitHub.
 
 **Project:** ARTHA AI
 
-**Institution:** [Your College / Institution]
-
-**Department:** [Your Department]
+**Institution:** IIEST Shibpur
 
 **Team Members:**
 - Soumadipta Konar

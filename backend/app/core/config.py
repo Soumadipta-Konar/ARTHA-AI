@@ -8,8 +8,20 @@ from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-BASE_DIR = Path(__file__).resolve().parents[3]
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+BASE_DIR = BACKEND_DIR.parent if (BACKEND_DIR.parent / "backend").is_dir() else BACKEND_DIR
 INSECURE_DEFAULT_ADMIN_KEY = "change-me-admin-secret-key"
+
+
+def resolve_backend_path(raw_path: str) -> str:
+    """Resolve relative `backend/data/...` or `data/...` paths across local and Docker `/app`."""
+    candidate = Path(raw_path)
+    if candidate.is_absolute() or candidate.exists():
+        return raw_path
+    normalized = raw_path.replace("\\", "/").lstrip("./")
+    if normalized.startswith("backend/"):
+        return str(BACKEND_DIR / normalized[len("backend/"):])
+    return str(BACKEND_DIR / normalized)
 
 
 class Settings(BaseSettings):
@@ -76,10 +88,12 @@ class Settings(BaseSettings):
     NEO4J_PASSWORD: str = ""
     NEO4J_DATABASE: str = "neo4j"
     GRAPH_QUERY_TIMEOUT_SECONDS: float = Field(default=3.0, ge=0.5, le=30.0)
-    GRAPH_SNAPSHOT_PATH: str = str(BASE_DIR / "backend" / "data" / "models" / "graph_snapshot.json")
+    GRAPH_SNAPSHOT_PATH: str = str(BACKEND_DIR / "data" / "models" / "graph_snapshot.json")
 
     @model_validator(mode="after")
     def _validate_production_secrets(self) -> "Settings":
+        self.GRAPH_SNAPSHOT_PATH = resolve_backend_path(self.GRAPH_SNAPSHOT_PATH)
+        self.RL_POLICY_PATH = resolve_backend_path(self.RL_POLICY_PATH)
         if self.APP_ENV.lower() == "production":
             if not self.ADMIN_API_KEY or self.ADMIN_API_KEY == INSECURE_DEFAULT_ADMIN_KEY:
                 raise ValueError(
@@ -102,7 +116,7 @@ class Settings(BaseSettings):
     PREWARM_RAG_MODELS: bool = False
 
     # Reinforcement Learning
-    RL_POLICY_PATH: str = str(BASE_DIR / "backend" / "data" / "models" / "q_policy.json")
+    RL_POLICY_PATH: str = str(BACKEND_DIR / "data" / "models" / "q_policy.json")
 
     @property
     def is_postgres(self) -> bool:

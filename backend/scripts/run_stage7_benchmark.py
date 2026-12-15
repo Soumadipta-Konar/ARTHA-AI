@@ -10,7 +10,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from app.core.config import BASE_DIR
+from app.core.config import BACKEND_DIR as CFG_BACKEND_DIR
 from app.reinforcement_learning.benchmark_suite import run_stage7_evaluation_suite
 
 
@@ -46,7 +46,7 @@ def main() -> None:
         )
 
     if args.save:
-        out_path = BASE_DIR / "backend" / "data" / "models" / "stage7_benchmark_report.json"
+        out_path = CFG_BACKEND_DIR / "data" / "models" / "stage7_benchmark_report.json"
         out_path.parent.mkdir(parents=True, exist_ok=True)
         with out_path.open("w", encoding="utf-8") as handle:
             json.dump(report, handle, indent=2)

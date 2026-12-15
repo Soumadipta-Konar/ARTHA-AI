@@ -28,6 +28,14 @@ def test_settings_defaults_and_properties() -> None:
     assert pg_settings.is_sqlite is False
     assert pg_settings.cors_origins_list == ["http://localhost:5173", "http://127.0.0.1:5173"]
 
+    # Ensure Docker/Render relative data paths resolve cleanly to existing backend assets
+    from pathlib import Path
+    from app.services.seed_service import DEFAULT_PRODUCTS_JSON
+
+    rel_settings = Settings(RL_POLICY_PATH="backend/data/models/q_policy.json")
+    assert Path(rel_settings.RL_POLICY_PATH).exists()
+    assert DEFAULT_PRODUCTS_JSON.exists()
+
 
 def test_admin_api_key_verification() -> None:
     """Verify constant-time API key comparison handles valid, invalid, and empty keys."""

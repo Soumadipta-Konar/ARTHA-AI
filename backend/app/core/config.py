@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     LLM_TIMEOUT_SECONDS: float = Field(default=15.0, ge=1.0, le=120.0)
     LLM_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
 
+    # Multi-Agent Orchestration (LangGraph)
+    AGENT_MAX_ITERATIONS: int = Field(default=3, ge=1, le=6)
+    AGENT_TURN_TIMEOUT_SECONDS: float = Field(default=12.0, ge=1.0, le=120.0)
+    AGENT_MAX_RETRIEVAL_ATTEMPTS: int = Field(default=2, ge=1, le=4)
+
     @model_validator(mode="after")
     def _validate_production_secrets(self) -> "Settings":
         if self.APP_ENV.lower() == "production":

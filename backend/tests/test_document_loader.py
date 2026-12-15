@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from typing import List
+import zlib
 
 import numpy as np
 from pypdf import PdfWriter
@@ -22,7 +23,7 @@ class DeterministicTestEmbedder:
         vec = np.zeros(self.dimension, dtype=np.float64)
         tokens = text.lower().split()
         for tok in tokens:
-            idx = hash(tok) % self.dimension
+            idx = zlib.crc32(tok.encode("utf-8")) % self.dimension
             vec[idx] += 1.0
         norm = float(np.linalg.norm(vec))
         if norm > 0:

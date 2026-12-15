@@ -16,8 +16,9 @@ numpy>=2.1.0
 pypdf>=5.0.0
 sentence-transformers>=3.3.0
 
-# LLM (Gemini)
+# LLM & Multi-Agent Orchestration
 google-genai>=1.0.0
+langgraph>=0.3.0
 
 # Testing
 pytest>=8.3.0

@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass, field
-from typing import List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 
 from app.database.models import Offer
 
@@ -17,7 +17,7 @@ COMPETITION_KEYWORDS = ("cheaper", "other seller", "competitor", "rival", "anoth
 
 @dataclass
 class BuyerAnalysis:
-    """Estimated behavioral profile of the current buyer."""
+    """Estimated behavioral profile of the current buyer (separating facts from heuristics)."""
 
     est_wtp: float
     desperation: float
@@ -25,6 +25,9 @@ class BuyerAnalysis:
     budget_cap_detected: Optional[float] = None
     concession_velocity: float = 0.0
     rejection_streak: int = 0
+    wtp_confidence: float = 0.45
+    uncertain_signals: List[str] = field(default_factory=list)
+    observed_facts: Dict[str, Any] = field(default_factory=dict)
 
 
 class BuyerAnalyzer:
@@ -135,6 +138,31 @@ class BuyerAnalyzer:
 
         desperation = round(max(0.05, min(0.95, desp)), 4)
 
+        # 6. Detect contradictory or uncertain behavioral signals without treating as hard fact.
+        uncertain_signals: List[str] = []
+        if budget_cap is not None and buyer_offer is not None and buyer_offer > budget_cap:
+            uncertain_signals.append(
+                f"uncertain_signal: offer ${buyer_offer:,.2f} exceeds stated cap ${budget_cap:,.2f}"
+            )
+            tags.append("contradictory_budget_claim")
+        if prev_est_wtp is not None and budget_cap is not None and budget_cap < prev_est_wtp * 0.78:
+            uncertain_signals.append("uncertain_signal: stated budget fell sharply vs prior trajectory")
+        if any(kw in msg_lower for kw in COMPETITION_KEYWORDS):
+            uncertain_signals.append("uncertain_signal: unverified competitor claim in buyer message")
+
+        wtp_confidence = 0.35 + min(0.40, 0.08 * len(buyer_amounts))
+        if budget_cap is not None and not uncertain_signals:
+            wtp_confidence = min(0.82, wtp_confidence + 0.12)
+        if any("contradictory" in s or "exceeds stated cap" in s for s in uncertain_signals):
+            wtp_confidence = max(0.20, wtp_confidence - 0.15)
+
+        observed_facts = {
+            "offers_submitted_count": len(buyer_amounts),
+            "latest_offer": latest_offer,
+            "stated_budget_cap": budget_cap,
+            "seller_rejection_streak": rejection_streak,
+        }
+
         return BuyerAnalysis(
             est_wtp=est_wtp,
             desperation=desperation,
@@ -142,4 +170,7 @@ class BuyerAnalyzer:
             budget_cap_detected=budget_cap,
             concession_velocity=concession_velocity,
             rejection_streak=rejection_streak,
+            wtp_confidence=round(wtp_confidence, 2),
+            uncertain_signals=uncertain_signals,
+            observed_facts=observed_facts,
         )

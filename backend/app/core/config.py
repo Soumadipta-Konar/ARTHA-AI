@@ -60,10 +60,10 @@ class Settings(BaseSettings):
     GROQ_MODEL: str = "llama-3.3-70b-versatile"
     GROQ_FAST_MODEL: str = "llama-3.1-8b-instant"
 
-    # Credit & Call Budgets per Provider
-    BUDGET_ADAPTION: int = Field(default=500, ge=0)
-    BUDGET_GEMINI: int = Field(default=500, ge=0)
-    BUDGET_GROQ: int = Field(default=500, ge=0)
+    # In-Process Token Caps per Provider (CreditGuard safety ceiling, in token units)
+    BUDGET_ADAPTION: int = Field(default=50000, ge=0)
+    BUDGET_GEMINI: int = Field(default=100000, ge=0)
+    BUDGET_GROQ: int = Field(default=100000, ge=0)
 
     # Multi-Agent Orchestration (LangGraph)
     AGENT_MAX_ITERATIONS: int = Field(default=3, ge=1, le=6)

@@ -1,18 +1,18 @@
 services:
   postgres:
     image: pgvector/pgvector:pg16
-    container_name: black-market-postgres
+    container_name: artha-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-blackmarket}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-blackmarket_secret}
-      POSTGRES_DB: ${POSTGRES_DB:-black_market_ai}
+      POSTGRES_USER: ${POSTGRES_USER:-artha}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-artha_local_dev_pw}
+      POSTGRES_DB: ${POSTGRES_DB:-artha_ai}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-blackmarket} -d ${POSTGRES_DB:-black_market_ai}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-artha} -d ${POSTGRES_DB:-artha_ai}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -21,29 +21,59 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: black-market-backend
+    container_name: artha-backend
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      APP_ENV: production
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-blackmarket}:${POSTGRES_PASSWORD:-blackmarket_secret}@postgres:5432/${POSTGRES_DB:-black_market_ai}
-      ADMIN_API_KEY: ${ADMIN_API_KEY:-change-me-admin-secret-key}
+      APP_NAME: ${APP_NAME:-ARTHA AI}
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-artha}:${POSTGRES_PASSWORD:-artha_local_dev_pw}@postgres:5432/${POSTGRES_DB:-artha_ai}
+      ADMIN_API_KEY: ${ADMIN_API_KEY:-dev-local-admin-key}
+      LLM_OFFLINE_MODE: ${LLM_OFFLINE_MODE:-false}
+      LLM_PROVIDER_ORDER: ${LLM_PROVIDER_ORDER:-gemini,groq}
+      DATASET_LLM_PROVIDER_ORDER: ${DATASET_LLM_PROVIDER_ORDER:-adaption,gemini,groq}
+      ADAPTION_API_KEY: ${ADAPTION_API_KEY:-}
+      ADAPTION_BASE_URL: ${ADAPTION_BASE_URL:-https://api.prod.adaptionlabs.ai/api/v1}
+      ADAPTION_MODEL: ${ADAPTION_MODEL:-qwen3.8-27b}
+      ADAPTION_FAST_MODEL: ${ADAPTION_FAST_MODEL:-glm-5.3-flash}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      GEMINI_FAST_MODEL: ${GEMINI_FAST_MODEL:-gemini-2.5-flash}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_BASE_URL: ${GROQ_BASE_URL:-https://api.groq.com/openai/v1}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      GROQ_FAST_MODEL: ${GROQ_FAST_MODEL:-llama-3.1-8b-instant}
+      BUDGET_ADAPTION: ${BUDGET_ADAPTION:-50000}
+      BUDGET_GEMINI: ${BUDGET_GEMINI:-100000}
+      BUDGET_GROQ: ${BUDGET_GROQ:-100000}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-15.0}
+      LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-2}
+      NEO4J_URI: ${NEO4J_URI:-}
+      NEO4J_USERNAME: ${NEO4J_USERNAME:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-}
+      NEO4J_DATABASE: ${NEO4J_DATABASE:-neo4j}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: black-market-frontend
+    container_name: artha-frontend
     restart: unless-stopped
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    environment:
+      VITE_API_PROXY_TARGET: http://backend:8000
     ports:
       - "5173:5173"
 

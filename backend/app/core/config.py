@@ -4,11 +4,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import List
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 BASE_DIR = Path(__file__).resolve().parents[3]
+INSECURE_DEFAULT_ADMIN_KEY = "change-me-admin-secret-key"
 
 
 class Settings(BaseSettings):
@@ -21,21 +22,74 @@ class Settings(BaseSettings):
     )
 
     # Application
-    APP_NAME: str = "BLACK MARKET AI"
+    APP_NAME: str = "ARTHA AI"
     APP_ENV: str = "development"
     DEBUG: bool = True
     LOG_LEVEL: str = "INFO"
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     # Security
-    ADMIN_API_KEY: str = "change-me-admin-secret-key"
+    ADMIN_API_KEY: str = INSECURE_DEFAULT_ADMIN_KEY
 
     # Database (SQLite dev default; PostgreSQL + pgvector production target)
     DATABASE_URL: str = f"sqlite:///{(BASE_DIR / 'black_market_dev.db').as_posix()}"
 
-    # Gemini LLM
+    # Multi-Provider LLM Routing
+    # Runtime queries & negotiation replies: Gemini -> Groq -> Deterministic Fallback
+    # Synthetic dataset generation: Adaption Labs -> Gemini -> Groq -> Deterministic Fallback
+    LLM_OFFLINE_MODE: bool = False
+    LLM_PROVIDER_ORDER: str = "gemini,groq"
+    DATASET_LLM_PROVIDER_ORDER: str = "adaption,gemini,groq"
+    LLM_TIMEOUT_SECONDS: float = Field(default=15.0, ge=1.0, le=120.0)
+    LLM_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
+
+    # Adaption Labs (Synthetic Dataset & Scenario Generation ONLY)
+    ADAPTION_API_KEY: str = ""
+    ADAPTION_BASE_URL: str = "https://api.prod.adaptionlabs.ai/api/v1"
+    ADAPTION_MODEL: str = "qwen3.8-27b"
+    ADAPTION_FAST_MODEL: str = "glm-5.3-flash"
+
+    # Gemini LLM (Fallback)
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_FAST_MODEL: str = "gemini-2.5-flash"
+
+    # Groq LLM (Fast OpenAI-Compatible Fallback)
+    GROQ_API_KEY: str = ""
+    GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
+    GROQ_MODEL: str = "llama-3.3-70b-versatile"
+    GROQ_FAST_MODEL: str = "llama-3.1-8b-instant"
+
+    # In-Process Token Caps per Provider (CreditGuard safety ceiling, in token units)
+    BUDGET_ADAPTION: int = Field(default=50000, ge=0)
+    BUDGET_GEMINI: int = Field(default=100000, ge=0)
+    BUDGET_GROQ: int = Field(default=100000, ge=0)
+
+    # Multi-Agent Orchestration (LangGraph)
+    AGENT_MAX_ITERATIONS: int = Field(default=3, ge=1, le=6)
+    AGENT_TURN_TIMEOUT_SECONDS: float = Field(default=12.0, ge=1.0, le=120.0)
+    AGENT_MAX_RETRIEVAL_ATTEMPTS: int = Field(default=2, ge=1, le=4)
+
+    # Knowledge Graph / Neo4j AuraDB
+    NEO4J_URI: str = ""
+    NEO4J_USERNAME: str = "neo4j"
+    NEO4J_PASSWORD: str = ""
+    NEO4J_DATABASE: str = "neo4j"
+    GRAPH_QUERY_TIMEOUT_SECONDS: float = Field(default=3.0, ge=0.5, le=30.0)
+    GRAPH_SNAPSHOT_PATH: str = str(BASE_DIR / "backend" / "data" / "models" / "graph_snapshot.json")
+
+    @model_validator(mode="after")
+    def _validate_production_secrets(self) -> "Settings":
+        if self.APP_ENV.lower() == "production":
+            if not self.ADMIN_API_KEY or self.ADMIN_API_KEY == INSECURE_DEFAULT_ADMIN_KEY:
+                raise ValueError(
+                    "Production environment requires a non-default ADMIN_API_KEY."
+                )
+            if self.is_postgres and "blackmarket_secret" in self.DATABASE_URL:
+                raise ValueError(
+                    "Production PostgreSQL DATABASE_URL must not use the default development password."
+                )
+        return self
 
     # Hybrid RAG
     EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
@@ -64,6 +118,24 @@ class Settings(BaseSettings):
     def cors_origins_list(self) -> List[str]:
         """Parse comma-separated CORS origins into a clean list."""
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+    @property
+    def llm_provider_order_list(self) -> List[str]:
+        """Parse comma-separated runtime query LLM provider order into a clean list."""
+        return [
+            provider.strip().lower()
+            for provider in self.LLM_PROVIDER_ORDER.split(",")
+            if provider.strip()
+        ]
+
+    @property
+    def dataset_llm_provider_order_list(self) -> List[str]:
+        """Parse comma-separated synthetic dataset LLM provider order into a clean list."""
+        return [
+            provider.strip().lower()
+            for provider in self.DATASET_LLM_PROVIDER_ORDER.split(",")
+            if provider.strip()
+        ]
 
 
 @lru_cache

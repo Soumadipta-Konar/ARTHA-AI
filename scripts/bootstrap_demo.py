@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.database.db import SessionLocal, init_db
 from app.services.seed_service import seed_database
 from scripts.ingest_documents import run_ingestion
+from scripts.ingest_graph import GraphIngestionPipeline
 from scripts.train_rl import train_and_persist
 
 
@@ -38,6 +39,12 @@ def bootstrap() -> None:
     print(
         f"[Bootstrap] RAG ingestion summary: processed={summary.docs_processed}, "
         f"skipped={summary.docs_skipped}, chunks_added={summary.chunks_added}"
+    )
+
+    graph_report = GraphIngestionPipeline().ingest(sync_neo4j=True)
+    print(
+        f"[Bootstrap] Knowledge Graph summary: nodes={graph_report.nodes_total}, "
+        f"edges={graph_report.edges_total}, neo4j_synced={graph_report.neo4j_synced}"
     )
 
 

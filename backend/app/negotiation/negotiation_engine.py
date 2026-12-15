@@ -1,12 +1,16 @@
 """Core NegotiationEngine orchestrating turn evaluation, validation, and persistence."""
 
+import math
 import uuid
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.logging import get_logger
+from app.agents.memory import load_strategic_memory, update_strategic_memory
+from app.core.exceptions import SessionClosedError, ValidationDomainError
+from app.core.logging import get_logger, get_trace_id
+from app.core.security import sanitize_seller_secrets
 from app.database.models import Offer
 from app.negotiation.decision_validator import DecisionValidator
 from app.negotiation.session_manager import SessionBundle, SessionManager
@@ -61,22 +65,35 @@ class NegotiationEngine:
         session_id: uuid.UUID,
         buyer_message: str,
         buyer_offer: Optional[float] = None,
+        idempotency_key: Optional[str] = None,
     ) -> TurnResult:
         """Execute one complete negotiation turn and commit atomically."""
-        if buyer_offer is not None and buyer_offer <= 0:
-            raise ValueError("Buyer offer must be a positive amount.")
+        cleaned_message = (buyer_message or "").strip()
+        if not cleaned_message:
+            raise ValidationDomainError("Buyer message must not be empty.")
+        if buyer_offer is not None and (not math.isfinite(buyer_offer) or buyer_offer <= 0):
+            raise ValidationDomainError("Buyer offer must be a finite positive amount.")
+
+        clean_idem = idempotency_key.strip()[:128] if idempotency_key else None
+        if clean_idem:
+            cached = self.session_manager.get_idempotent_turn(
+                db, session_id=session_id, idempotency_key=clean_idem
+            )
+            if cached is not None:
+                logger.info("Returning idempotent turn result for session %s", session_id)
+                return TurnResult(**cached)
 
         bundle = self.session_manager.get_session_bundle(db, session_id)
         session = bundle.session
 
         if session.status != "ACTIVE":
-            raise ValueError(
+            raise SessionClosedError(
                 f"Negotiation session {session_id} is already closed with status '{session.status}'."
             )
 
         next_round = session.current_round + 1
         if next_round > session.max_rounds:
-            raise ValueError(
+            raise SessionClosedError(
                 f"Negotiation session {session_id} has exceeded max rounds ({session.max_rounds})."
             )
 
@@ -88,14 +105,15 @@ class NegotiationEngine:
             ).all()
         )
 
-        # Delegate to Multi-Agent SellerAgent when attached (Phase 7), else run Phase 3 baseline.
+        # Delegate to Multi-Agent SellerAgent when attached, else run baseline strategy.
         market_context = None
         allow_bluffing = bool(bundle.seller_config.allow_bluffing)
+        strategic_memory_payload: Optional[Dict[str, Any]] = None
         if self.seller_agent is not None:
             agent_output = self.seller_agent.evaluate_turn(
                 db=db,
                 bundle=bundle,
-                buyer_message=buyer_message,
+                buyer_message=cleaned_message,
                 buyer_offer=buyer_offer,
                 next_round=next_round,
                 offer_history=offer_history,
@@ -108,6 +126,7 @@ class NegotiationEngine:
             extra_trace: Dict[str, Any] = agent_output.get("decision_trace", {})
             market_context = agent_output.get("market_context")
             allow_bluffing = bool(agent_output.get("allow_bluffing", allow_bluffing))
+            strategic_memory_payload = agent_output.get("strategic_memory")
         else:
             proposal = self._baseline_propose(
                 bundle=bundle,
@@ -134,17 +153,19 @@ class NegotiationEngine:
             max_rounds=session.max_rounds,
         )
 
-        seller_reply = self._generate_reply(
+        reply_meta = self._generate_reply_with_metadata(
             bundle=bundle,
             decision=decision,
-            buyer_message=buyer_message,
+            buyer_message=cleaned_message,
             buyer_offer=buyer_offer,
             rag_chunks=rag_chunks,
             market_context=market_context,
             allow_bluffing=allow_bluffing,
         )
 
+        trace_id = get_trace_id()
         decision_trace = {
+            "trace_id": trace_id,
             "round": next_round,
             "strategy": session.active_strategy,
             "proposed_action": proposal.action.value,
@@ -153,48 +174,114 @@ class NegotiationEngine:
             "was_overridden": decision.was_overridden,
             "override_reason": decision.override_reason,
             "rationale": decision.rationale,
+            "response_source": reply_meta["response_source"],
+            "fallback_used": reply_meta["fallback_used"],
+            "fallback_reason": reply_meta.get("fallback_reason"),
+            "llm_provider": reply_meta.get("provider", "deterministic_fallback"),
+            "llm_model": reply_meta.get("model", "deterministic-template-v1"),
+            "llm_latency_ms": reply_meta.get("latency_ms", 0.0),
+            "llm_total_tokens": reply_meta.get("total_tokens"),
             **extra_trace,
         }
+
+        sanitized_refs = [sanitize_seller_secrets(dict(ref)) for ref in rag_chunks]
+        if strategic_memory_payload is None:
+            prev_mem = load_strategic_memory(
+                getattr(session, "strategic_memory", None),
+                buyer_identity_verified=bool(getattr(session, "buyer_identity_verified", False)),
+                memory_consent_granted=bool(getattr(session, "memory_consent_granted", False)),
+            )
+            strategic_memory_payload = update_strategic_memory(
+                prev_memory=prev_mem,
+                round_number=next_round,
+                buyer_message=cleaned_message,
+                buyer_offer=buyer_offer,
+                budget_cap_detected=None,
+                est_wtp=est_wtp,
+                desperation=est_desperation,
+                wtp_confidence=0.35,
+                uncertain_signals=[],
+                seller_action=decision.action.value,
+                seller_price=decision.final_price,
+                session_status=decision.session_status,
+                new_posture="CLOSE_DEAL" if decision.session_status == "ACCEPTED" else "ANCHOR_FIRM",
+                posture_reason=decision.rationale,
+                retrieved_doc_refs=sanitized_refs,
+                opportunity_cost=0.0,
+            ).model_dump()
+
+        result = TurnResult(
+            session_id=str(session.id),
+            round_number=next_round,
+            status=decision.session_status,
+            buyer_offer=round(buyer_offer, 2) if buyer_offer is not None else None,
+            seller_action=decision.action.value,
+            seller_price=decision.final_price,
+            agreed_price=decision.final_price if decision.session_status == "ACCEPTED" else None,
+            seller_message=reply_meta["text"],
+            rationale=decision.rationale,
+            retrieved_doc_refs=sanitized_refs,
+            decision_trace=decision_trace,
+            trace_id=trace_id,
+            response_source=reply_meta["response_source"],
+            fallback_used=reply_meta["fallback_used"],
+        )
+
+        idem_payload = (
+            {
+                "session_id": result.session_id,
+                "round_number": result.round_number,
+                "status": result.status,
+                "buyer_offer": result.buyer_offer,
+                "seller_action": result.seller_action,
+                "seller_price": result.seller_price,
+                "agreed_price": result.agreed_price,
+                "seller_message": result.seller_message,
+                "rationale": result.rationale,
+                "retrieved_doc_refs": result.retrieved_doc_refs,
+                "decision_trace": sanitize_seller_secrets(result.decision_trace),
+                "trace_id": result.trace_id,
+                "response_source": result.response_source,
+                "fallback_used": result.fallback_used,
+            }
+            if clean_idem
+            else None
+        )
 
         updated = self.session_manager.record_turn(
             db,
             bundle=bundle,
             round_number=next_round,
-            buyer_message=buyer_message,
+            expected_version=session.version,
+            buyer_message=cleaned_message,
             buyer_offer=buyer_offer,
             seller_action=decision.action.value,
             seller_price=decision.final_price,
             new_status=decision.session_status,
-            seller_reply=seller_reply,
+            seller_reply=reply_meta["text"],
             est_buyer_wtp=est_wtp,
             est_buyer_desperation=est_desperation,
             game_theory_snapshot=gt_snapshot,
-            retrieved_doc_refs=rag_chunks,
+            retrieved_doc_refs=sanitized_refs,
             decision_trace=decision_trace,
+            strategic_memory=sanitize_seller_secrets(strategic_memory_payload),
+            idempotency_key=clean_idem,
+            idempotency_payload=idem_payload,
         )
 
         logger.info(
-            "Session %s round %d: action=%s price=%.2f status=%s",
+            "Session %s round %d: action=%s price=%.2f status=%s source=%s",
             updated.id,
             next_round,
             decision.action.value,
             decision.final_price,
             decision.session_status,
+            reply_meta["response_source"],
         )
 
-        return TurnResult(
-            session_id=str(updated.id),
-            round_number=next_round,
-            status=updated.status,
-            buyer_offer=buyer_offer,
-            seller_action=decision.action.value,
-            seller_price=decision.final_price,
-            agreed_price=updated.agreed_price,
-            seller_message=seller_reply,
-            rationale=decision.rationale,
-            retrieved_doc_refs=rag_chunks,
-            decision_trace=decision_trace,
-        )
+        result.status = updated.status
+        result.agreed_price = updated.agreed_price
+        return result
 
     def _baseline_propose(
         self,
@@ -232,7 +319,7 @@ class NegotiationEngine:
             return round(inferred, 2)
         return round(max(prev_wtp, inferred), 2)
 
-    def _generate_reply(
+    def _generate_reply_with_metadata(
         self,
         *,
         bundle: SessionBundle,
@@ -242,9 +329,31 @@ class NegotiationEngine:
         rag_chunks: List[Dict[str, Any]],
         market_context: Optional[Any] = None,
         allow_bluffing: bool = False,
-    ) -> str:
+    ) -> Dict[str, Any]:
         if self.response_generator is not None:
-            return self.response_generator.generate(
+            if hasattr(self.response_generator, "generate_with_metadata"):
+                meta = self.response_generator.generate_with_metadata(
+                    product=bundle.product,
+                    decision=decision,
+                    buyer_message=buyer_message,
+                    buyer_offer=buyer_offer,
+                    rag_chunks=rag_chunks,
+                    round_number=bundle.session.current_round + 1,
+                    max_rounds=bundle.session.max_rounds,
+                    market_context=market_context,
+                    allow_bluffing=allow_bluffing,
+                )
+                return {
+                    "text": meta.text,
+                    "response_source": meta.response_source,
+                    "fallback_used": meta.fallback_used,
+                    "fallback_reason": meta.fallback_reason,
+                    "provider": getattr(meta, "provider", "deterministic_fallback"),
+                    "model": getattr(meta, "model", "deterministic-template-v1"),
+                    "latency_ms": getattr(meta, "latency_ms", 0.0),
+                    "total_tokens": getattr(meta, "total_tokens", None),
+                }
+            text = self.response_generator.generate(
                 product=bundle.product,
                 decision=decision,
                 buyer_message=buyer_message,
@@ -255,7 +364,18 @@ class NegotiationEngine:
                 market_context=market_context,
                 allow_bluffing=allow_bluffing,
             )
-        return self._template_reply(bundle.product.name, decision, buyer_offer)
+            return {
+                "text": text,
+                "response_source": "custom_generator",
+                "fallback_used": False,
+                "fallback_reason": None,
+            }
+        return {
+            "text": self._template_reply(bundle.product.name, decision, buyer_offer),
+            "response_source": "deterministic_fallback",
+            "fallback_used": True,
+            "fallback_reason": "no_response_generator",
+        }
 
     @staticmethod
     def _template_reply(
@@ -265,12 +385,12 @@ class NegotiationEngine:
     ) -> str:
         price_str = f"${decision.final_price:,.2f}"
         if decision.session_status == "ACCEPTED":
-            return f"Deal locked. I accept {price_str} for the {product_name}. Transferring encrypted escrow details."
+            return f"Agreement confirmed at {price_str} for the {product_name}. Finalizing transaction records."
         if decision.session_status == "FAILED":
-            return f"We've hit the final cycle without matching terms. {product_name} remains off the table at {price_str}."
+            return f"Final negotiation round reached without agreement. {product_name} remains at {price_str}."
         if decision.action == NegotiationAction.REJECT:
-            offer_note = f"${buyer_offer:,.2f}" if buyer_offer is not None else "that pitch"
-            return f"{offer_note} doesn't clear syndicate minimums for the {product_name}. My firm figure remains {price_str}."
+            offer_note = f"${buyer_offer:,.2f}" if buyer_offer is not None else "that offer"
+            return f"{offer_note} does not meet seller pricing thresholds for {product_name}. My firm figure remains {price_str}."
         if decision.action == NegotiationAction.MAKE_CONCESSION:
-            return f"You're persistent. I'll make a final strategic concession on the {product_name} down to {price_str}."
-        return f"Counteroffer for the {product_name}: {price_str}. Hardware of this grade doesn't move cheaper."
+            return f"Strategic concession on the {product_name}: lowering offer to {price_str}."
+        return f"Counteroffer for {product_name}: {price_str}."

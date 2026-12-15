@@ -1,10 +1,10 @@
 """Negotiation lifecycle, history, and analytics FastAPI routes."""
 
 from collections import defaultdict
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
@@ -74,16 +74,11 @@ def start_negotiation(
     engine: NegotiationEngine = Depends(get_negotiation_engine),
 ) -> NegotiationSessionResponse:
     """Start a new negotiation session for an active product."""
-    try:
-        session = engine.start_negotiation(
-            db,
-            product_id=payload.product_id,
-            strategy=payload.strategy,
-        )
-    except LookupError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    session = engine.start_negotiation(
+        db,
+        product_id=payload.product_id,
+        strategy=payload.strategy,
+    )
 
     loaded = db.scalar(
         select(NegotiationSession)
@@ -98,21 +93,19 @@ def start_negotiation(
 def submit_offer(
     session_id: UUID,
     payload: SubmitOfferRequest,
+    idempotency_key_header: Optional[str] = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
     engine: NegotiationEngine = Depends(get_negotiation_engine),
 ) -> TurnOfferResponse:
     """Submit a buyer message and optional offer for the next negotiation round."""
-    try:
-        turn = engine.process_turn(
-            db,
-            session_id=session_id,
-            buyer_message=payload.message,
-            buyer_offer=payload.offer_amount,
-        )
-    except LookupError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    effective_idem = idempotency_key_header or payload.idempotency_key
+    turn = engine.process_turn(
+        db,
+        session_id=session_id,
+        buyer_message=payload.message,
+        buyer_offer=payload.offer_amount,
+        idempotency_key=effective_idem,
+    )
 
     sanitized_refs = [sanitize_seller_secrets(ref) for ref in turn.retrieved_doc_refs]
     return TurnOfferResponse(
@@ -126,7 +119,27 @@ def submit_offer(
         seller_message=turn.seller_message,
         rationale=turn.rationale,
         retrieved_doc_refs=sanitized_refs,
+        trace_id=turn.trace_id,
+        response_source=turn.response_source,
+        fallback_used=turn.fallback_used,
     )
+
+
+@router.get("/negotiations", response_model=List[NegotiationSessionResponse])
+def list_negotiation_sessions(
+    limit: int = Query(default=25, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> List[NegotiationSessionResponse]:
+    """List recent negotiation sessions ordered by last activity (secret-free)."""
+    sessions = list(
+        db.scalars(
+            select(NegotiationSession)
+            .options(joinedload(NegotiationSession.product))
+            .order_by(NegotiationSession.updated_at.desc())
+            .limit(limit)
+        ).all()
+    )
+    return [_to_session_response(s) for s in sessions]
 
 
 @router.get("/negotiations/{session_id}", response_model=NegotiationSessionResponse)
@@ -195,6 +208,80 @@ def get_negotiation_history(
         offers=offers,
         messages=messages,
     )
+
+
+@router.get("/negotiations/{session_id}/trace")
+def get_negotiation_trace(
+    session_id: UUID,
+    role: str = Query(default="buyer", pattern="^(buyer|developer)$"),
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    """Return role-filtered LangGraph trace, retrieved evidence, and graph context."""
+    session = db.scalar(
+        select(NegotiationSession)
+        .options(
+            joinedload(NegotiationSession.product),
+            joinedload(NegotiationSession.offers),
+            joinedload(NegotiationSession.messages),
+        )
+        .where(NegotiationSession.id == session_id)
+    )
+    if session is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Negotiation session {session_id} not found.",
+        )
+
+    raw_trace = sanitize_seller_secrets(dict(session.last_decision_trace or {}))
+    seen_chunks = set()
+    retrieved_docs: List[Dict[str, Any]] = []
+    for msg in session.messages:
+        for ref in msg.retrieved_doc_refs or []:
+            cid = ref.get("chunk_id") or f"{ref.get('doc_key')}:{ref.get('section')}"
+            if cid in seen_chunks:
+                continue
+            seen_chunks.add(cid)
+            retrieved_docs.append(sanitize_seller_secrets(dict(ref)))
+
+    offer_timeline = [
+        {
+            "round_number": o.round_number,
+            "actor": o.actor,
+            "amount": float(o.amount) if o.amount is not None else None,
+            "action_taken": o.action_taken,
+            "created_at": o.created_at.isoformat(),
+        }
+        for o in session.offers
+    ]
+
+    if role == "buyer":
+        return {
+            "session_id": str(session.id),
+            "role": "buyer",
+            "status": session.status,
+            "active_strategy": session.active_strategy,
+            "guardrail_verified": True,
+            "was_overridden": bool(raw_trace.get("was_overridden", False)),
+            "response_source": raw_trace.get("response_source", "deterministic_fallback"),
+            "fallback_used": bool(raw_trace.get("fallback_used", False)),
+            "rag_chunks_count": len(retrieved_docs),
+            "graph_backend": raw_trace.get("graph_backend", "unavailable"),
+            "graph_facts": raw_trace.get("graph_facts", []),
+            "retrieved_doc_refs": retrieved_docs,
+            "offer_timeline": offer_timeline,
+        }
+
+    return {
+        "session_id": str(session.id),
+        "role": "developer",
+        "status": session.status,
+        "active_strategy": session.active_strategy,
+        "guardrail_verified": True,
+        "decision_trace": raw_trace,
+        "strategic_memory": sanitize_seller_secrets(dict(session.strategic_memory or {})),
+        "retrieved_doc_refs": retrieved_docs,
+        "offer_timeline": offer_timeline,
+    }
 
 
 @router.get("/negotiations/{session_id}/analytics", response_model=NegotiationAnalyticsResponse)
@@ -270,6 +357,7 @@ def get_negotiation_analytics(
         est_buyer_desperation=float(session.est_buyer_desperation),
         price_progression=progression,
         last_decision_trace=sanitize_seller_secrets(dict(session.last_decision_trace or {})),
+        strategic_memory=sanitize_seller_secrets(dict(session.strategic_memory or {})),
         retrieved_documents=retrieved_docs,
     )
 

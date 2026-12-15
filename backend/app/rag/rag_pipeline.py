@@ -1,5 +1,6 @@
 """End-to-end Hybrid RAG pipeline with prompt-injection defense and Gemini integration."""
 
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
@@ -7,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.llm.router import LLMProviderRouter
 from app.rag.dense_retriever import RetrievalFilters, RetrievedChunk
 from app.rag.hybrid_retriever import HybridRetriever
 from app.rag.reranker import CrossEncoderReranker, RerankResult
@@ -47,11 +49,13 @@ class RAGPipeline:
         reranker: Optional[CrossEncoderReranker] = None,
         min_dense_relevance: float = 0.25,
         llm_call_fn: Optional[Callable[[str, str], str]] = None,
+        llm_router: Optional[LLMProviderRouter] = None,
     ) -> None:
         self.hybrid_retriever = hybrid_retriever
         self.reranker = reranker or CrossEncoderReranker()
         self.min_dense_relevance = min_dense_relevance
         self._llm_call_fn = llm_call_fn
+        self._llm_router = llm_router
 
     def retrieve(
         self,
@@ -210,21 +214,14 @@ class RAGPipeline:
         if self._llm_call_fn is not None:
             return self._llm_call_fn(system_instruction, user_prompt), True
 
-        settings = get_settings()
-        if not settings.GEMINI_API_KEY:
-            return "", False
-
-        from google import genai
-        from google.genai import types
-
-        client = genai.Client(api_key=settings.GEMINI_API_KEY)
-        response = client.models.generate_content(
-            model=settings.GEMINI_MODEL,
-            contents=user_prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                temperature=0.3,
-            ),
+        router = self._llm_router or LLMProviderRouter.from_settings()
+        result = router.generate(
+            system_instruction=system_instruction,
+            user_prompt=user_prompt,
+            purpose="rag_synthesis",
+            agent_role="rag_synthesis",
+            temperature=0.3,
+            max_tokens=500,
+            json_mode=False,
         )
-        text = (response.text or "").strip()
-        return text, bool(text)
+        return result.text, bool(result.text)

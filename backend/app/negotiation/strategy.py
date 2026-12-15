@@ -54,6 +54,9 @@ class TurnResult:
     rationale: str
     retrieved_doc_refs: List[Dict[str, Any]] = field(default_factory=list)
     decision_trace: Dict[str, Any] = field(default_factory=dict)
+    trace_id: str = "-"
+    response_source: str = "deterministic_fallback"
+    fallback_used: bool = True
 
 
 class FixedPriceStrategy:

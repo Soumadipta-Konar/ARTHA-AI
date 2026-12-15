@@ -91,11 +91,20 @@ class DecisionValidator:
             proposed_price=proposal.proposed_price,
         )
 
-        # Guardrail 3: Explicit floor assertion.
+        # Guardrail 3: Explicit floor, concession, and ceiling assertions.
         if final_price < min_acceptable_price:
             final_price = round(min_acceptable_price, 2)
             was_overridden = True
             override_reason = "Clamped counteroffer up to min_acceptable_price."
+        elif (
+            proposal.proposed_price is not None
+            and abs(final_price - round(float(proposal.proposed_price), 2)) > 0.01
+        ):
+            was_overridden = True
+            override_reason = (
+                override_reason
+                or "Clamped proposed price to enforce floor, ceiling, or max_concession_per_turn."
+            )
 
         return ValidatedDecision(
             action=action,

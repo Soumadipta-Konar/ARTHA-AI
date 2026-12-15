@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.dependencies import get_embedder, get_reranker
-from app.api.routes import admin, graph, health, negotiations, products
+from app.api.routes import admin, graph, health, negotiations, observatory, products
 from app.core.config import get_settings
 from app.core.exceptions import ArthaError
 from app.core.logging import configure_logging, get_logger, get_trace_id, reset_trace_id, set_trace_id
@@ -150,6 +150,7 @@ def create_app() -> FastAPI:
     app.include_router(products.router, prefix="/api")
     app.include_router(negotiations.router, prefix="/api")
     app.include_router(graph.router, prefix="/api")
+    app.include_router(observatory.router, prefix="/api")
     app.include_router(admin.router, prefix="/api")
 
     return app

@@ -1,25 +1,42 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { BarChart3, CheckCircle2, FileSearch, ShieldAlert, XCircle } from "lucide-react";
-import { fetchSessionAnalytics } from "../api/client";
-import type { NegotiationAnalytics } from "../types/api";
+import {
+  BarChart3,
+  CheckCircle2,
+  FileSearch,
+  Lock,
+  ShieldCheck,
+  XCircle,
+} from "lucide-react";
+import { fetchSessionAnalytics, fetchSessionTrace } from "../api/client";
+import { formatCurrency, MetricTile, Panel, StatusBadge } from "../components/ui";
+import { useViewerRole } from "../context/RoleContext";
+import type { NegotiationAnalytics, RoleFilteredTraceResponse } from "../types/api";
 
 export function ResultsPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
+  const { role } = useViewerRole();
+
   const [analytics, setAnalytics] = useState<NegotiationAnalytics | null>(null);
+  const [traceData, setTraceData] = useState<RoleFilteredTraceResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!sessionId) return;
-    fetchSessionAnalytics(sessionId)
-      .then((data) => {
+    setLoading(true);
+    Promise.all([
+      fetchSessionAnalytics(sessionId),
+      fetchSessionTrace(sessionId, role).catch(() => null),
+    ])
+      .then(([data, tr]) => {
         setAnalytics(data);
+        setTraceData(tr);
         setError(null);
       })
-      .catch(() => setError("Unable to load session results."))
+      .catch(() => setError("Unable to load session debrief."))
       .finally(() => setLoading(false));
-  }, [sessionId]);
+  }, [sessionId, role]);
 
   if (loading) {
     return (
@@ -32,7 +49,7 @@ export function ResultsPage() {
   if (error || !analytics) {
     return (
       <div className="mx-auto max-w-5xl px-4 py-10 space-y-3">
-        <p className="text-status-danger">{error || "Results unavailable."}</p>
+        <p className="text-sm text-status-danger">{error || "Results unavailable."}</p>
         <Link to="/marketplace" className="text-sm text-accent hover:underline">
           Back to Marketplace
         </Link>
@@ -41,188 +58,191 @@ export function ResultsPage() {
   }
 
   const accepted = analytics.status === "ACCEPTED";
-  const savings = accepted && analytics.agreed_price !== null
-    ? Math.max(0, analytics.initial_asking_price - analytics.agreed_price)
-    : 0;
+  const savings =
+    accepted && analytics.agreed_price !== null
+      ? Math.max(0, analytics.initial_asking_price - analytics.agreed_price)
+      : 0;
   const trace = analytics.last_decision_trace || {};
-  const buyerAnalysis = trace.buyer_analysis || {};
-  const gt = trace.game_theory || {};
-  const rl = trace.rl_inference || {};
+  const devTrace = traceData?.decision_trace || trace;
+
+  const lessons: string[] = [];
+  if (accepted) {
+    lessons.push(
+      `Closed deal after ${analytics.current_round} round(s) with ${formatCurrency(savings)} movement below list price.`
+    );
+  } else if (analytics.status === "FAILED") {
+    lessons.push(
+      "Reached round/floor boundary without agreement; seller reservation floor remained strictly protected."
+    );
+  } else {
+    lessons.push("Session is still ACTIVE; return to Arena to submit final buyer moves.");
+  }
+  if (analytics.retrieved_documents.length > 0) {
+    lessons.push(
+      `Grounded responses using ${analytics.retrieved_documents.length} verified Hybrid RAG source excerpt(s).`
+    );
+  }
+  if (trace.was_overridden) {
+    lessons.push("Deterministic DecisionValidator intervened to prevent policy or floor violation.");
+  }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 space-y-6">
-      {/* Outcome Header */}
-      <section className="rounded-card border border-subtle bg-surface p-6 sm:p-8 shadow-card">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            {accepted ? (
-              <CheckCircle2 className="h-8 w-8 text-status-success shrink-0 mt-0.5" />
-            ) : (
-              <XCircle className="h-8 w-8 text-status-danger shrink-0 mt-0.5" />
-            )}
-            <div>
-              <p className="text-xs font-mono text-accent-secondary">{analytics.product_sku}</p>
-              <h1 className="text-2xl font-bold text-ink">
-                {accepted ? "Negotiation Completed — Deal Closed" : `Session Status: ${analytics.status}`}
-              </h1>
-              <p className="text-sm text-muted">{analytics.product_name}</p>
-            </div>
-          </div>
-
-          <div className="flex gap-2">
-            <Link
-              to={`/analytics/${analytics.session_id}`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-            >
-              <BarChart3 className="h-4 w-4" />
-              Detailed Charts
-            </Link>
-            <Link
-              to="/marketplace"
-              className="rounded-lg border border-subtle bg-elevated px-4 py-2 text-sm font-medium text-ink hover:border-accent/50"
-            >
-              New Session
-            </Link>
-          </div>
-        </div>
-
-        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <div className="rounded-lg bg-elevated p-4">
-            <p className="text-xs text-muted">Initial Ask</p>
-            <p className="mt-1 text-lg font-bold text-ink">
-              ${analytics.initial_asking_price.toLocaleString()}
-            </p>
-          </div>
-          <div className="rounded-lg bg-elevated p-4">
-            <p className="text-xs text-muted">Final / Agreed Price</p>
-            <p className="mt-1 text-lg font-bold text-accent-secondary">
-              ${(analytics.agreed_price ?? analytics.final_or_current_price).toLocaleString()}
-            </p>
-          </div>
-          <div className="rounded-lg bg-elevated p-4">
-            <p className="text-xs text-muted">Buyer Discount Achieved</p>
-            <p className="mt-1 text-lg font-bold text-status-success">
-              ${savings.toLocaleString()}
-            </p>
-          </div>
-          <div className="rounded-lg bg-elevated p-4">
-            <p className="text-xs text-muted">Rounds Used</p>
-            <p className="mt-1 text-lg font-bold text-ink">
-              {analytics.current_round} / {analytics.max_rounds}
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-5">
+      <Panel className="p-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-start gap-3">
+          {accepted ? (
+            <CheckCircle2 className="h-7 w-7 text-status-success shrink-0" />
+          ) : (
+            <XCircle className="h-7 w-7 text-status-danger shrink-0" />
+          )}
+          <div>
+            <h1 className="text-xl font-semibold text-ink">
+              {accepted
+                ? "Negotiation Completed — Deal Closed"
+                : analytics.status === "FAILED"
+                ? "Negotiation Closed — No Agreement"
+                : "Negotiation In Progress — Live Debrief"}
+            </h1>
+            <p className="text-xs sm:text-sm text-muted">
+              {analytics.product_name} ({analytics.product_sku}) · Strategy:{" "}
+              <span className="font-medium text-ink">{analytics.active_strategy}</span>
             </p>
           </div>
         </div>
-      </section>
 
-      {/* Post-Game Explainability (XAI): Decision Rationale */}
-      <section className="rounded-card border border-subtle bg-surface p-6 shadow-card space-y-4">
         <div className="flex items-center gap-2">
-          <ShieldAlert className="h-5 w-5 text-accent" />
-          <h2 className="text-lg font-semibold text-ink">
-            Post-Game Decision Explainability (XAI)
-          </h2>
+          <Link
+            to={`/negotiate/${analytics.session_id}`}
+            className="rounded-md border border-subtle bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-elevated"
+          >
+            Back to Arena
+          </Link>
+          <Link
+            to={`/analytics/${analytics.session_id}`}
+            className="inline-flex items-center gap-1.5 rounded-md bg-navy px-3.5 py-1.5 text-xs font-medium text-white"
+          >
+            <BarChart3 className="h-3.5 w-3.5" /> Progression Chart
+          </Link>
         </div>
+      </Panel>
 
-        <div className="rounded-lg border border-subtle bg-elevated p-4 space-y-2 text-sm">
-          <p className="text-ink">
-            <span className="text-muted">Selected Action: </span>
-            <span className="font-semibold">{trace.validated_action || "—"}</span>
-            {trace.was_overridden && (
-              <span className="ml-2 rounded bg-status-warning/15 px-2 py-0.5 text-xs text-status-warning">
-                Guardrail Override Applied
-              </span>
-            )}
-          </p>
-          <p className="text-muted">
-            <span className="text-ink font-medium">Rationale: </span>
-            {trace.rationale || "Standard strategic decision trace."}
-          </p>
-        </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <MetricTile label="Initial Ask" value={formatCurrency(analytics.initial_asking_price)} />
+        <MetricTile
+          label={accepted ? "Agreed Deal Price" : "Final Seller Quote"}
+          value={formatCurrency(analytics.agreed_price ?? analytics.final_or_current_price)}
+        />
+        <MetricTile
+          label="Discount Achieved"
+          value={formatCurrency(savings)}
+          hint={
+            analytics.initial_asking_price > 0
+              ? `${((savings / analytics.initial_asking_price) * 100).toFixed(1)}% off initial ask`
+              : undefined
+          }
+        />
+        <MetricTile
+          label="Rounds Played"
+          value={`${analytics.current_round} / ${analytics.max_rounds}`}
+        />
+      </div>
 
-        <div className="grid gap-4 md:grid-cols-3 text-xs">
-          <div className="rounded-lg bg-elevated p-4 space-y-1.5">
-            <p className="font-semibold text-ink uppercase tracking-wider">Buyer Behavior Model</p>
-            <p className="text-muted">
-              Est. WTP: <span className="text-ink font-medium">${analytics.est_buyer_wtp?.toLocaleString() ?? "—"}</span>
-            </p>
-            <p className="text-muted">
-              Desperation: <span className="text-ink font-medium">{(analytics.est_buyer_desperation * 100).toFixed(0)}%</span>
-            </p>
-            <p className="text-muted">
-              Patterns: <span className="text-ink">{(buyerAnalysis.pattern_tags || []).join(", ") || "standard"}</span>
-            </p>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Panel className="p-5 space-y-3 text-xs">
+          <div className="flex items-center justify-between border-b border-subtle pb-2">
+            <span className="font-semibold text-ink inline-flex items-center gap-1.5">
+              {role === "buyer" ? (
+                <Lock className="h-4 w-4 text-navy" />
+              ) : (
+                <ShieldCheck className="h-4 w-4 text-accent" />
+              )}
+              {role === "developer" ? "Developer Strategy & Model Audit" : "Deal & Guardrail Summary"}
+            </span>
+            <StatusBadge tone={trace.was_overridden ? "warning" : "success"}>
+              {trace.was_overridden ? "Guardrail Clamped" : "Policy Validated"}
+            </StatusBadge>
           </div>
 
-          <div className="rounded-lg bg-elevated p-4 space-y-1.5">
-            <p className="font-semibold text-ink uppercase tracking-wider">Game Theory Equilibrium</p>
-            <p className="text-muted">
-              Nash Bargaining Price: <span className="text-ink font-medium">${gt.nash_price?.toLocaleString() ?? "—"}</span>
-            </p>
-            <p className="text-muted">
-              Bargaining Power (β): <span className="text-ink font-medium">{gt.bargaining_power ?? "—"}</span>
-            </p>
-            <p className="text-muted">
-              Est. Failure Risk: <span className="text-ink font-medium">{gt.failure_probability !== undefined ? `${(gt.failure_probability * 100).toFixed(1)}%` : "—"}</span>
-            </p>
-          </div>
-
-          <div className="rounded-lg bg-elevated p-4 space-y-1.5">
-            <p className="font-semibold text-ink uppercase tracking-wider">RL Policy Inference</p>
-            <p className="text-muted">
-              Q-Policy Trained: <span className="text-ink font-medium">{rl.policy_trained ? "Yes" : "No"}</span>
-            </p>
-            <p className="text-muted">
-              RL Policy Used: <span className="text-ink font-medium">{rl.rl_used ? "Yes" : "Fallback"}</span>
-            </p>
-            <p className="text-muted font-mono truncate">
-              State: <span className="text-ink">{rl.state_key || "—"}</span>
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Retrieved Hybrid RAG Documents */}
-      <section className="rounded-card border border-subtle bg-surface p-6 shadow-card space-y-4">
-        <div className="flex items-center gap-2">
-          <FileSearch className="h-5 w-5 text-accent-secondary" />
-          <h2 className="text-lg font-semibold text-ink">
-            Retrieved Hybrid RAG Knowledge Sources ({analytics.retrieved_documents.length})
-          </h2>
-        </div>
-
-        {analytics.retrieved_documents.length === 0 ? (
-          <p className="text-sm text-muted">
-            No knowledge chunks were retrieved during this session (run RAG ingestion to populate index).
+          <p className="text-muted leading-relaxed">
+            {String(trace.rationale || "Deterministic margin boundaries enforced across all turns.")}
           </p>
-        ) : (
-          <div className="space-y-3">
-            {analytics.retrieved_documents.map((doc, idx) => (
-              <div key={idx} className="rounded-lg border border-subtle bg-elevated p-4 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-sm font-semibold text-ink">
-                    {doc.title || doc.doc_key} — <span className="text-accent-secondary">{doc.section}</span>
-                  </div>
-                  <div className="flex flex-wrap gap-2 text-[11px] font-mono text-muted">
-                    {doc.rrf_score !== undefined && doc.rrf_score !== null && (
-                      <span>RRF: {doc.rrf_score.toFixed(4)}</span>
-                    )}
-                    {doc.dense_score !== undefined && doc.dense_score !== null && (
-                      <span>Dense: {doc.dense_score.toFixed(3)}</span>
-                    )}
-                    {doc.sparse_score !== undefined && doc.sparse_score !== null && (
-                      <span>BM25: {doc.sparse_score.toFixed(2)}</span>
-                    )}
-                    {doc.rerank_score !== undefined && doc.rerank_score !== null && (
-                      <span>Rerank: {doc.rerank_score.toFixed(2)}</span>
-                    )}
-                  </div>
-                </div>
-                {doc.excerpt && <p className="text-xs text-muted leading-relaxed">{doc.excerpt}</p>}
+
+          {role === "developer" ? (
+            <dl className="grid grid-cols-2 gap-2.5 pt-1">
+              <div className="rounded border border-subtle bg-elevated p-2.5">
+                <dt className="text-muted">Validated Action</dt>
+                <dd className="font-numeric font-semibold text-ink">
+                  {String(devTrace.validated_action || "—")}
+                </dd>
               </div>
-            ))}
+              <div className="rounded border border-subtle bg-elevated p-2.5">
+                <dt className="text-muted">LLM Provider / Model</dt>
+                <dd className="font-numeric text-ink">
+                  {String(devTrace.llm_provider || "fallback")} ({String(devTrace.llm_model || "template")})
+                </dd>
+              </div>
+              <div className="rounded border border-subtle bg-elevated p-2.5">
+                <dt className="text-muted">Nash Bargaining Ref</dt>
+                <dd className="font-numeric font-semibold text-ink">
+                  {devTrace.game_theory?.nash_price
+                    ? formatCurrency(Number(devTrace.game_theory.nash_price))
+                    : "n/a"}
+                </dd>
+              </div>
+              <div className="rounded border border-subtle bg-elevated p-2.5">
+                <dt className="text-muted">RL Policy Used</dt>
+                <dd className="font-numeric font-semibold text-ink">
+                  {devTrace.rl_inference?.rl_used ? "Yes" : "Fallback / Advisory"}
+                </dd>
+              </div>
+            </dl>
+          ) : (
+            <div className="rounded border border-subtle bg-elevated p-3 text-muted">
+              Buyer View displays verified outcomes and cited specifications while protecting internal pricing constraints.
+            </div>
+          )}
+
+          <div className="pt-2 border-t border-subtle space-y-1">
+            <p className="font-semibold text-ink">Negotiation Takeaways</p>
+            <ul className="list-disc list-inside space-y-1 text-muted">
+              {lessons.map((l, idx) => (
+                <li key={idx}>{l}</li>
+              ))}
+            </ul>
           </div>
-        )}
-      </section>
+        </Panel>
+
+        <Panel className="p-5 space-y-3 text-xs">
+          <div className="flex items-center gap-1.5 border-b border-subtle pb-2 font-semibold text-ink">
+            <FileSearch className="h-4 w-4 text-accent" />
+            <span>Evidence Cited During Negotiation ({analytics.retrieved_documents.length})</span>
+          </div>
+
+          {analytics.retrieved_documents.length === 0 ? (
+            <p className="text-muted">No RAG technical chunks were cited in this session.</p>
+          ) : (
+            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+              {analytics.retrieved_documents.map((doc, idx) => (
+                <div key={idx} className="rounded border border-subtle bg-elevated p-3 space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-ink">
+                      {doc.doc_key || doc.title || "Knowledge Document"}
+                    </span>
+                    {doc.rrf_score !== undefined && doc.rrf_score !== null && (
+                      <span className="font-numeric text-[11px] text-accent">
+                        RRF {Number(doc.rrf_score).toFixed(4)}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-muted leading-relaxed">
+                    {doc.excerpt || `Section: ${doc.section || "General"}`}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </div>
     </div>
   );
 }

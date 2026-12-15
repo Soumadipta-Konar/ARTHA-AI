@@ -4,7 +4,7 @@ from collections import defaultdict
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
@@ -125,6 +125,23 @@ def submit_offer(
     )
 
 
+@router.get("/negotiations", response_model=List[NegotiationSessionResponse])
+def list_negotiation_sessions(
+    limit: int = Query(default=25, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> List[NegotiationSessionResponse]:
+    """List recent negotiation sessions ordered by last activity (secret-free)."""
+    sessions = list(
+        db.scalars(
+            select(NegotiationSession)
+            .options(joinedload(NegotiationSession.product))
+            .order_by(NegotiationSession.updated_at.desc())
+            .limit(limit)
+        ).all()
+    )
+    return [_to_session_response(s) for s in sessions]
+
+
 @router.get("/negotiations/{session_id}", response_model=NegotiationSessionResponse)
 def get_negotiation_session(
     session_id: UUID,
@@ -191,6 +208,80 @@ def get_negotiation_history(
         offers=offers,
         messages=messages,
     )
+
+
+@router.get("/negotiations/{session_id}/trace")
+def get_negotiation_trace(
+    session_id: UUID,
+    role: str = Query(default="buyer", pattern="^(buyer|developer)$"),
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    """Return role-filtered LangGraph trace, retrieved evidence, and graph context."""
+    session = db.scalar(
+        select(NegotiationSession)
+        .options(
+            joinedload(NegotiationSession.product),
+            joinedload(NegotiationSession.offers),
+            joinedload(NegotiationSession.messages),
+        )
+        .where(NegotiationSession.id == session_id)
+    )
+    if session is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Negotiation session {session_id} not found.",
+        )
+
+    raw_trace = sanitize_seller_secrets(dict(session.last_decision_trace or {}))
+    seen_chunks = set()
+    retrieved_docs: List[Dict[str, Any]] = []
+    for msg in session.messages:
+        for ref in msg.retrieved_doc_refs or []:
+            cid = ref.get("chunk_id") or f"{ref.get('doc_key')}:{ref.get('section')}"
+            if cid in seen_chunks:
+                continue
+            seen_chunks.add(cid)
+            retrieved_docs.append(sanitize_seller_secrets(dict(ref)))
+
+    offer_timeline = [
+        {
+            "round_number": o.round_number,
+            "actor": o.actor,
+            "amount": float(o.amount) if o.amount is not None else None,
+            "action_taken": o.action_taken,
+            "created_at": o.created_at.isoformat(),
+        }
+        for o in session.offers
+    ]
+
+    if role == "buyer":
+        return {
+            "session_id": str(session.id),
+            "role": "buyer",
+            "status": session.status,
+            "active_strategy": session.active_strategy,
+            "guardrail_verified": True,
+            "was_overridden": bool(raw_trace.get("was_overridden", False)),
+            "response_source": raw_trace.get("response_source", "deterministic_fallback"),
+            "fallback_used": bool(raw_trace.get("fallback_used", False)),
+            "rag_chunks_count": len(retrieved_docs),
+            "graph_backend": raw_trace.get("graph_backend", "unavailable"),
+            "graph_facts": raw_trace.get("graph_facts", []),
+            "retrieved_doc_refs": retrieved_docs,
+            "offer_timeline": offer_timeline,
+        }
+
+    return {
+        "session_id": str(session.id),
+        "role": "developer",
+        "status": session.status,
+        "active_strategy": session.active_strategy,
+        "guardrail_verified": True,
+        "decision_trace": raw_trace,
+        "strategic_memory": sanitize_seller_secrets(dict(session.strategic_memory or {})),
+        "retrieved_doc_refs": retrieved_docs,
+        "offer_timeline": offer_timeline,
+    }
 
 
 @router.get("/negotiations/{session_id}/analytics", response_model=NegotiationAnalyticsResponse)

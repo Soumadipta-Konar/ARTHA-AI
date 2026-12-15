@@ -1,10 +1,10 @@
 """Negotiation lifecycle, history, and analytics FastAPI routes."""
 
 from collections import defaultdict
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
@@ -74,16 +74,11 @@ def start_negotiation(
     engine: NegotiationEngine = Depends(get_negotiation_engine),
 ) -> NegotiationSessionResponse:
     """Start a new negotiation session for an active product."""
-    try:
-        session = engine.start_negotiation(
-            db,
-            product_id=payload.product_id,
-            strategy=payload.strategy,
-        )
-    except LookupError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    session = engine.start_negotiation(
+        db,
+        product_id=payload.product_id,
+        strategy=payload.strategy,
+    )
 
     loaded = db.scalar(
         select(NegotiationSession)
@@ -98,21 +93,19 @@ def start_negotiation(
 def submit_offer(
     session_id: UUID,
     payload: SubmitOfferRequest,
+    idempotency_key_header: Optional[str] = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
     engine: NegotiationEngine = Depends(get_negotiation_engine),
 ) -> TurnOfferResponse:
     """Submit a buyer message and optional offer for the next negotiation round."""
-    try:
-        turn = engine.process_turn(
-            db,
-            session_id=session_id,
-            buyer_message=payload.message,
-            buyer_offer=payload.offer_amount,
-        )
-    except LookupError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    effective_idem = idempotency_key_header or payload.idempotency_key
+    turn = engine.process_turn(
+        db,
+        session_id=session_id,
+        buyer_message=payload.message,
+        buyer_offer=payload.offer_amount,
+        idempotency_key=effective_idem,
+    )
 
     sanitized_refs = [sanitize_seller_secrets(ref) for ref in turn.retrieved_doc_refs]
     return TurnOfferResponse(
@@ -126,6 +119,9 @@ def submit_offer(
         seller_message=turn.seller_message,
         rationale=turn.rationale,
         retrieved_doc_refs=sanitized_refs,
+        trace_id=turn.trace_id,
+        response_source=turn.response_source,
+        fallback_used=turn.fallback_used,
     )
 
 

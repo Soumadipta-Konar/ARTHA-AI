@@ -104,7 +104,11 @@ class SellerAgent:
                     "doc_key": chunk.doc_key,
                     "title": chunk.title,
                     "section": chunk.metadata.get("section", "General"),
-                    "excerpt": chunk.content[:320],
+                    "excerpt": (
+                        chunk.content[:320].rsplit(" ", 1)[0].rstrip(" ,;:") + "..."
+                        if len(chunk.content) > 320
+                        else chunk.content
+                    ),
                     "dense_rank": chunk.dense_rank,
                     "dense_score": chunk.dense_score,
                     "sparse_rank": chunk.sparse_rank,

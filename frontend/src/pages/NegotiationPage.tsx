@@ -21,6 +21,7 @@ export function NegotiationPage() {
   const [messageInput, setMessageInput] = useState("");
   const [offerInput, setOfferInput] = useState("");
   const [lastAction, setLastAction] = useState<string | null>(null);
+  const [lastResponseSource, setLastResponseSource] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,13 +65,15 @@ export function NegotiationPage() {
     try {
       setSending(true);
       setError(null);
-      const turn = await submitOffer(sessionId, trimmed, numericOffer);
+      const idemKey = `turn-${session.current_round + 1}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const turn = await submitOffer(sessionId, trimmed, numericOffer, idemKey);
       setLastAction(turn.seller_action);
+      setLastResponseSource(turn.response_source ?? null);
       setMessageInput("");
       setOfferInput("");
       await loadAll(sessionId);
     } catch (err: any) {
-      setError(err?.response?.data?.detail || "Could not process negotiation turn.");
+      setError(err?.response?.data?.message || err?.response?.data?.detail || "Could not process negotiation turn.");
     } finally {
       setSending(false);
     }
@@ -82,15 +85,18 @@ export function NegotiationPage() {
       setSending(true);
       setError(null);
       const price = session.current_seller_price;
+      const idemKey = `accept-${session.current_round + 1}-${Date.now()}`;
       const turn = await submitOffer(
         sessionId,
         `I accept your price of $${price.toFixed(2)}.`,
-        price
+        price,
+        idemKey
       );
       setLastAction(turn.seller_action);
+      setLastResponseSource(turn.response_source ?? null);
       await loadAll(sessionId);
-    } catch {
-      setError("Failed to submit acceptance.");
+    } catch (err: any) {
+      setError(err?.response?.data?.message || err?.response?.data?.detail || "Failed to submit acceptance.");
     } finally {
       setSending(false);
     }
@@ -195,6 +201,11 @@ export function NegotiationPage() {
               {lastAction && (
                 <p className="text-[11px] text-muted pt-1">
                   Latest Seller Action: <span className="text-ink font-medium">{lastAction}</span>
+                  {lastResponseSource === "deterministic_fallback" && (
+                    <span className="ml-2 rounded bg-elevated px-1.5 py-0.5 text-[10px] text-muted">
+                      Offline Fallback
+                    </span>
+                  )}
                 </p>
               )}
             </div>

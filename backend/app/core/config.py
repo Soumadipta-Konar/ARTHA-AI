@@ -4,11 +4,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import List
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 BASE_DIR = Path(__file__).resolve().parents[3]
+INSECURE_DEFAULT_ADMIN_KEY = "change-me-admin-secret-key"
 
 
 class Settings(BaseSettings):
@@ -21,14 +22,14 @@ class Settings(BaseSettings):
     )
 
     # Application
-    APP_NAME: str = "BLACK MARKET AI"
+    APP_NAME: str = "ARTHA AI"
     APP_ENV: str = "development"
     DEBUG: bool = True
     LOG_LEVEL: str = "INFO"
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     # Security
-    ADMIN_API_KEY: str = "change-me-admin-secret-key"
+    ADMIN_API_KEY: str = INSECURE_DEFAULT_ADMIN_KEY
 
     # Database (SQLite dev default; PostgreSQL + pgvector production target)
     DATABASE_URL: str = f"sqlite:///{(BASE_DIR / 'black_market_dev.db').as_posix()}"
@@ -36,6 +37,21 @@ class Settings(BaseSettings):
     # Gemini LLM
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
+    LLM_TIMEOUT_SECONDS: float = Field(default=15.0, ge=1.0, le=120.0)
+    LLM_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
+
+    @model_validator(mode="after")
+    def _validate_production_secrets(self) -> "Settings":
+        if self.APP_ENV.lower() == "production":
+            if not self.ADMIN_API_KEY or self.ADMIN_API_KEY == INSECURE_DEFAULT_ADMIN_KEY:
+                raise ValueError(
+                    "Production environment requires a non-default ADMIN_API_KEY."
+                )
+            if self.is_postgres and "blackmarket_secret" in self.DATABASE_URL:
+                raise ValueError(
+                    "Production PostgreSQL DATABASE_URL must not use the default development password."
+                )
+        return self
 
     # Hybrid RAG
     EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"

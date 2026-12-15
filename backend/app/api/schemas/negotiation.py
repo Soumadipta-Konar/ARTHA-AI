@@ -1,10 +1,11 @@
 """Pydantic schemas for negotiation lifecycle, history, and analytics."""
 
 from datetime import datetime
+import math
 from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 StrategyType = Literal["hybrid", "rl", "game_theory", "rule_based", "fixed_price"]
 
@@ -20,7 +21,23 @@ class SubmitOfferRequest(BaseModel):
     """Input payload for a buyer turn (message and/or numerical offer)."""
 
     message: str = Field(..., min_length=1, max_length=2000)
-    offer_amount: Optional[float] = Field(default=None, gt=0)
+    offer_amount: Optional[float] = Field(default=None, gt=0, le=10_000_000)
+    idempotency_key: Optional[str] = Field(default=None, min_length=1, max_length=128)
+
+    @field_validator("message")
+    @classmethod
+    def _strip_non_empty_message(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Message cannot be blank whitespace.")
+        return cleaned
+
+    @field_validator("offer_amount")
+    @classmethod
+    def _finite_offer(cls, value: Optional[float]) -> Optional[float]:
+        if value is not None and not math.isfinite(value):
+            raise ValueError("Offer amount must be finite.")
+        return value
 
 
 class NegotiationSessionResponse(BaseModel):
@@ -57,6 +74,9 @@ class TurnOfferResponse(BaseModel):
     seller_message: str
     rationale: str
     retrieved_doc_refs: List[Dict[str, Any]] = Field(default_factory=list)
+    trace_id: str = "-"
+    response_source: str = "deterministic_fallback"
+    fallback_used: bool = True
 
 
 class OfferHistoryItem(BaseModel):

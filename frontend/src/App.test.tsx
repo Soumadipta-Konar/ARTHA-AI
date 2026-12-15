@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -159,6 +159,71 @@ describe("BLACK MARKET AI Frontend Pages", () => {
       expect(screen.getByText("Negotiation Completed — Deal Closed")).toBeInTheDocument();
       expect(screen.getByText("Accepted above Nash bargaining price.")).toBeInTheDocument();
       expect(screen.getByText(/Delivers 4.8 Tbps/)).toBeInTheDocument();
+    });
+  });
+
+  it("submits offer with idempotency key and shows explicit offline fallback badge", async () => {
+    vi.mocked(apiClient.fetchSession).mockResolvedValue({
+      session_id: "22222222-2222-2222-2222-222222222222",
+      product_id: mockProducts[0].id,
+      product_sku: "CYB-NEURO-X9",
+      product_name: mockProducts[0].name,
+      status: "ACTIVE",
+      active_strategy: "hybrid",
+      current_round: 0,
+      max_rounds: 8,
+      initial_asking_price: 4830,
+      current_seller_price: 4830,
+      current_buyer_offer: null,
+      agreed_price: null,
+      est_buyer_wtp: null,
+      est_buyer_desperation: 0.3,
+      created_at: "2026-12-14T10:00:00Z",
+      updated_at: "2026-12-14T10:00:00Z",
+    });
+    vi.mocked(apiClient.fetchSessionHistory).mockResolvedValue({
+      session_id: "22222222-2222-2222-2222-222222222222",
+      status: "ACTIVE",
+      offers: [],
+      messages: [],
+    });
+    vi.mocked(apiClient.submitOffer).mockResolvedValue({
+      session_id: "22222222-2222-2222-2222-222222222222",
+      round_number: 1,
+      status: "ACTIVE",
+      buyer_offer: 4100,
+      seller_action: "COUNTER_HIGH",
+      seller_price: 4690,
+      agreed_price: null,
+      seller_message: "Counteroffer: $4,690.00.",
+      rationale: "Measured concession.",
+      retrieved_doc_refs: [],
+      response_source: "deterministic_fallback",
+      fallback_used: true,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/negotiate/22222222-2222-2222-2222-222222222222"]}>
+        <Routes>
+          <Route path="/negotiate/:sessionId" element={<NegotiationPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const msgInput = await screen.findByLabelText("Buyer message");
+    const offerInput = screen.getByLabelText("Offer amount");
+    fireEvent.change(offerInput, { target: { value: "4100" } });
+    fireEvent.change(msgInput, { target: { value: "Can you do $4100?" } });
+    fireEvent.click(screen.getByRole("button", { name: /send/i }));
+
+    await waitFor(() => {
+      expect(apiClient.submitOffer).toHaveBeenCalledWith(
+        "22222222-2222-2222-2222-222222222222",
+        "Can you do $4100?",
+        4100,
+        expect.stringMatching(/^turn-1-/)
+      );
+      expect(screen.getByText("Offline Fallback")).toBeInTheDocument();
     });
   });
 });

@@ -70,6 +70,9 @@ export interface TurnOfferResponse {
   seller_message: string;
   rationale: string;
   retrieved_doc_refs: RetrievedDocRef[];
+  trace_id?: string;
+  response_source?: string;
+  fallback_used?: boolean;
 }
 
 export interface OfferHistoryItem {

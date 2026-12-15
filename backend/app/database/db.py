@@ -32,6 +32,7 @@ def build_engine(database_url: str) -> Engine:
         def _enable_sqlite_foreign_keys(dbapi_connection, _connection_record) -> None:
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA busy_timeout=5000")
             cursor.close()
 
     return eng
@@ -55,6 +56,17 @@ def init_db(target_engine: Optional[Engine] = None) -> None:
             conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
 
     Base.metadata.create_all(bind=eng)
+
+    if dialect_name == "sqlite":
+        with eng.begin() as conn:
+            cols = {
+                row[1]
+                for row in conn.execute(text("PRAGMA table_info(negotiation_sessions)")).fetchall()
+            }
+            if cols and "version" not in cols:
+                conn.execute(
+                    text("ALTER TABLE negotiation_sessions ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
+                )
 
     if dialect_name == "postgresql":
         with eng.begin() as conn:

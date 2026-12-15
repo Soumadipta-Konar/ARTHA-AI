@@ -1,5 +1,6 @@
 """End-to-end Hybrid RAG pipeline with prompt-injection defense and Gemini integration."""
 
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
@@ -217,14 +218,26 @@ class RAGPipeline:
         from google import genai
         from google.genai import types
 
-        client = genai.Client(api_key=settings.GEMINI_API_KEY)
-        response = client.models.generate_content(
-            model=settings.GEMINI_MODEL,
-            contents=user_prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                temperature=0.3,
-            ),
-        )
-        text = (response.text or "").strip()
-        return text, bool(text)
+        def _invoke() -> str:
+            client = genai.Client(api_key=settings.GEMINI_API_KEY)
+            response = client.models.generate_content(
+                model=settings.GEMINI_MODEL,
+                contents=user_prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_instruction,
+                    temperature=0.3,
+                ),
+            )
+            return (response.text or "").strip()
+
+        last_err: Optional[Exception] = None
+        for _attempt in range(settings.LLM_MAX_RETRIES + 1):
+            try:
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    text = pool.submit(_invoke).result(timeout=settings.LLM_TIMEOUT_SECONDS)
+                    return text, bool(text)
+            except (FuturesTimeoutError, Exception) as exc:  # noqa: BLE001
+                last_err = exc
+        if last_err is not None:
+            raise last_err
+        return "", False

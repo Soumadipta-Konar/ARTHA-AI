@@ -49,15 +49,22 @@ export async function startNegotiation(
 export async function submitOffer(
   sessionId: string,
   message: string,
-  offerAmount?: number | null
+  offerAmount?: number | null,
+  idempotencyKey?: string
 ): Promise<TurnOfferResponse> {
-  const payload: { message: string; offer_amount?: number } = { message };
+  const payload: { message: string; offer_amount?: number; idempotency_key?: string } = {
+    message,
+  };
   if (offerAmount !== undefined && offerAmount !== null && offerAmount > 0) {
     payload.offer_amount = offerAmount;
   }
+  if (idempotencyKey) {
+    payload.idempotency_key = idempotencyKey;
+  }
   const { data } = await apiClient.post<TurnOfferResponse>(
     `/negotiations/${sessionId}/offer`,
-    payload
+    payload,
+    idempotencyKey ? { headers: { "Idempotency-Key": idempotencyKey } } : undefined
   );
   return data;
 }

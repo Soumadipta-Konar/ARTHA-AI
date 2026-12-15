@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     TypeDecorator,
+    UniqueConstraint,
     Uuid,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
@@ -159,6 +160,7 @@ class NegotiationSession(Base):
     agreed_price: Mapped[Optional[float]] = mapped_column(Numeric(12, 2, asdecimal=False), nullable=True)
     est_buyer_wtp: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     est_buyer_desperation: Mapped[float] = mapped_column(Float, nullable=False, default=0.3)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     last_decision_trace: Mapped[Dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now)
     updated_at: Mapped[datetime] = mapped_column(
@@ -180,6 +182,9 @@ class Offer(Base):
     """Structured record of every buyer offer and seller counteroffer/action."""
 
     __tablename__ = "offers"
+    __table_args__ = (
+        UniqueConstraint("session_id", "round_number", "actor", name="uq_offers_session_round_actor"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     session_id: Mapped[uuid.UUID] = mapped_column(
@@ -211,6 +216,28 @@ class NegotiationMessage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now)
 
     session: Mapped["NegotiationSession"] = relationship(back_populates="messages")
+
+
+class TurnIdempotency(Base):
+    """Stores idempotent turn responses keyed by (session_id, idempotency_key)."""
+
+    __tablename__ = "turn_idempotency"
+    __table_args__ = (
+        UniqueConstraint(
+            "session_id",
+            "idempotency_key",
+            name="uq_turn_idempotency_session_key",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("negotiation_sessions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    round_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    response_payload: Mapped[Dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now)
 
 
 class KnowledgeDocument(Base):

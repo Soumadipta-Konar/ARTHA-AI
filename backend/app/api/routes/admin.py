@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_embedder, get_graph_client, get_ingestion_tools
 from app.api.schemas.admin import GraphIngestResponse, RagIngestRequest, RagIngestResponse
-from app.core.config import BASE_DIR
+from app.core.config import BACKEND_DIR, BASE_DIR
 from app.core.security import require_admin_api_key
 from app.database.db import get_db
 from app.graph.client import Neo4jGraphClient
@@ -16,7 +16,7 @@ from app.rag.embeddings import EmbedderProtocol
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
-DEFAULT_KB_DIR = BASE_DIR / "backend" / "data" / "knowledge_base"
+DEFAULT_KB_DIR = BACKEND_DIR / "data" / "knowledge_base"
 
 
 @router.post(

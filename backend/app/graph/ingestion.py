@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 from typing import Any, Dict, List, Optional
 
-from app.core.config import BASE_DIR, get_settings
+from app.core.config import BACKEND_DIR, get_settings
 from app.core.logging import get_logger
 from app.graph.client import Neo4jGraphClient
 from app.graph.ontology import (
@@ -23,7 +23,7 @@ from app.rag.text_splitter import TextSplitter
 
 logger = get_logger(__name__)
 
-DEFAULT_KB_DIR = BASE_DIR / "backend" / "data" / "knowledge_base"
+DEFAULT_KB_DIR = BACKEND_DIR / "data" / "knowledge_base"
 SKU_PATTERN = re.compile(r"\b([A-Z]{2,5}-[A-Z0-9]+-[A-Z0-9]+)\b")
 
 

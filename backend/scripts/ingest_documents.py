@@ -8,14 +8,14 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from app.core.config import BASE_DIR
+from app.core.config import BACKEND_DIR as CFG_BACKEND_DIR
 from app.database.db import SessionLocal, init_db
 from app.rag.document_loader import DocumentLoader
 from app.rag.embeddings import EmbeddingService
 from app.rag.text_splitter import TextSplitter
 from app.rag.vector_store import VectorStore
 
-DEFAULT_KB_DIR = BASE_DIR / "backend" / "data" / "knowledge_base"
+DEFAULT_KB_DIR = CFG_BACKEND_DIR / "data" / "knowledge_base"
 
 
 def run_ingestion(kb_dir: Path = DEFAULT_KB_DIR):

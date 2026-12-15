@@ -14,7 +14,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from app.core.config import BASE_DIR
+from app.core.config import BACKEND_DIR as CFG_BACKEND_DIR
 from app.database.db import SessionLocal, init_db
 from app.graph.client import Neo4jGraphClient
 from app.graph.ingestion import GraphIngestionPipeline
@@ -344,7 +344,7 @@ def main() -> None:
             k=3,
         )
         print(json.dumps(report, indent=2))
-        out_path = BASE_DIR / "backend" / "data" / "models" / "rag_ablation_report.json"
+        out_path = CFG_BACKEND_DIR / "data" / "models" / "rag_ablation_report.json"
         out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     finally:
         db.close()

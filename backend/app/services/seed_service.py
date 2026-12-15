@@ -7,13 +7,13 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import BASE_DIR
+from app.core.config import BACKEND_DIR
 from app.core.logging import get_logger
 from app.database.models import Inventory, Product, SellerConfiguration
 
 logger = get_logger(__name__)
 
-DEFAULT_PRODUCTS_JSON = BASE_DIR / "backend" / "data" / "knowledge_base" / "products.json"
+DEFAULT_PRODUCTS_JSON = BACKEND_DIR / "data" / "knowledge_base" / "products.json"
 
 # Confidential seller and inventory parameters kept outside RAG knowledge files.
 PRIVATE_CATALOG_PARAMS: Dict[str, Dict[str, Any]] = {

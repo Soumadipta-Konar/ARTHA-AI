@@ -1,4 +1,4 @@
-export type StrategyType = "hybrid" | "rl" | "game_theory" | "rule_based" | "fixed_price";
+export type StrategyType = "agentic" | "hybrid" | "rl" | "game_theory" | "rule_based" | "fixed_price";
 
 export interface HealthStatus {
   status: string;
@@ -121,6 +121,7 @@ export interface NegotiationAnalytics {
   est_buyer_desperation: number;
   price_progression: PriceProgressionPoint[];
   last_decision_trace: Record<string, any>;
+  strategic_memory?: Record<string, any>;
   retrieved_documents: RetrievedDocRef[];
 }
 

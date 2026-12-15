@@ -161,6 +161,9 @@ class NegotiationSession(Base):
     est_buyer_wtp: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     est_buyer_desperation: Mapped[float] = mapped_column(Float, nullable=False, default=0.3)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    buyer_identity_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    memory_consent_granted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    strategic_memory: Mapped[Dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
     last_decision_trace: Mapped[Dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now)
     updated_at: Mapped[datetime] = mapped_column(

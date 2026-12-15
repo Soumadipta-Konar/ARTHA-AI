@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.agents.memory import load_strategic_memory, update_strategic_memory
 from app.core.exceptions import SessionClosedError, ValidationDomainError
 from app.core.logging import get_logger, get_trace_id
 from app.core.security import sanitize_seller_secrets
@@ -107,6 +108,7 @@ class NegotiationEngine:
         # Delegate to Multi-Agent SellerAgent when attached, else run baseline strategy.
         market_context = None
         allow_bluffing = bool(bundle.seller_config.allow_bluffing)
+        strategic_memory_payload: Optional[Dict[str, Any]] = None
         if self.seller_agent is not None:
             agent_output = self.seller_agent.evaluate_turn(
                 db=db,
@@ -124,6 +126,7 @@ class NegotiationEngine:
             extra_trace: Dict[str, Any] = agent_output.get("decision_trace", {})
             market_context = agent_output.get("market_context")
             allow_bluffing = bool(agent_output.get("allow_bluffing", allow_bluffing))
+            strategic_memory_payload = agent_output.get("strategic_memory")
         else:
             proposal = self._baseline_propose(
                 bundle=bundle,
@@ -178,6 +181,31 @@ class NegotiationEngine:
         }
 
         sanitized_refs = [sanitize_seller_secrets(dict(ref)) for ref in rag_chunks]
+        if strategic_memory_payload is None:
+            prev_mem = load_strategic_memory(
+                getattr(session, "strategic_memory", None),
+                buyer_identity_verified=bool(getattr(session, "buyer_identity_verified", False)),
+                memory_consent_granted=bool(getattr(session, "memory_consent_granted", False)),
+            )
+            strategic_memory_payload = update_strategic_memory(
+                prev_memory=prev_mem,
+                round_number=next_round,
+                buyer_message=cleaned_message,
+                buyer_offer=buyer_offer,
+                budget_cap_detected=None,
+                est_wtp=est_wtp,
+                desperation=est_desperation,
+                wtp_confidence=0.35,
+                uncertain_signals=[],
+                seller_action=decision.action.value,
+                seller_price=decision.final_price,
+                session_status=decision.session_status,
+                new_posture="CLOSE_DEAL" if decision.session_status == "ACCEPTED" else "ANCHOR_FIRM",
+                posture_reason=decision.rationale,
+                retrieved_doc_refs=sanitized_refs,
+                opportunity_cost=0.0,
+            ).model_dump()
+
         result = TurnResult(
             session_id=str(session.id),
             round_number=next_round,
@@ -232,6 +260,7 @@ class NegotiationEngine:
             game_theory_snapshot=gt_snapshot,
             retrieved_doc_refs=sanitized_refs,
             decision_trace=decision_trace,
+            strategic_memory=sanitize_seller_secrets(strategic_memory_payload),
             idempotency_key=clean_idem,
             idempotency_payload=idem_payload,
         )

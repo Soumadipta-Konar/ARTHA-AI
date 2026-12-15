@@ -67,6 +67,18 @@ def init_db(target_engine: Optional[Engine] = None) -> None:
                 conn.execute(
                     text("ALTER TABLE negotiation_sessions ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
                 )
+            if cols and "buyer_identity_verified" not in cols:
+                conn.execute(
+                    text("ALTER TABLE negotiation_sessions ADD COLUMN buyer_identity_verified BOOLEAN NOT NULL DEFAULT 0")
+                )
+            if cols and "memory_consent_granted" not in cols:
+                conn.execute(
+                    text("ALTER TABLE negotiation_sessions ADD COLUMN memory_consent_granted BOOLEAN NOT NULL DEFAULT 0")
+                )
+            if cols and "strategic_memory" not in cols:
+                conn.execute(
+                    text("ALTER TABLE negotiation_sessions ADD COLUMN strategic_memory JSON NOT NULL DEFAULT '{}'")
+                )
 
     if dialect_name == "postgresql":
         with eng.begin() as conn:

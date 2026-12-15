@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
-StrategyType = Literal["hybrid", "rl", "game_theory", "rule_based", "fixed_price"]
+StrategyType = Literal["agentic", "hybrid", "rl", "game_theory", "rule_based", "fixed_price"]
 
 
 class StartNegotiationRequest(BaseModel):
@@ -135,6 +135,7 @@ class NegotiationAnalyticsResponse(BaseModel):
     est_buyer_desperation: float
     price_progression: List[PriceProgressionPoint]
     last_decision_trace: Dict[str, Any] = Field(default_factory=dict)
+    strategic_memory: Dict[str, Any] = Field(default_factory=dict)
     retrieved_documents: List[Dict[str, Any]] = Field(default_factory=list)
 
 

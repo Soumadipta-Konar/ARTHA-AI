@@ -266,6 +266,7 @@ def get_negotiation_analytics(
         est_buyer_desperation=float(session.est_buyer_desperation),
         price_progression=progression,
         last_decision_trace=sanitize_seller_secrets(dict(session.last_decision_trace or {})),
+        strategic_memory=sanitize_seller_secrets(dict(session.strategic_memory or {})),
         retrieved_documents=retrieved_docs,
     )
 

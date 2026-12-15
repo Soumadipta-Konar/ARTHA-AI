@@ -7,9 +7,15 @@ from typing import Any, Dict, List, Optional, Sequence, TypedDict
 from langgraph.graph import END, START, StateGraph
 from sqlalchemy.orm import Session
 
+from app.agents.adaptive_strategy import AdaptiveAgenticStrategy, compute_opportunity_cost
 from app.agents.buyer_analyzer import BuyerAnalysis, BuyerAnalyzer
 from app.agents.intent_classifier import IntentClassifier
 from app.agents.market_agent import MarketAgent, MarketContext
+from app.agents.memory import (
+    StrategicMemoryState,
+    load_strategic_memory,
+    update_strategic_memory,
+)
 from app.agents.schemas import (
     BuyerIntelligenceInput,
     BuyerIntelligenceOutput,
@@ -92,6 +98,12 @@ class NegotiationGraphState(TypedDict):
     gt_snapshot: Dict[str, Any]
     rl_metadata: Dict[str, Any]
     proposal: Optional[Dict[str, Any]]
+    prior_strategic_memory: Dict[str, Any]
+    updated_strategic_memory: Dict[str, Any]
+    tactical_posture: str
+    posture_reason: str
+    opportunity_cost: float
+    rl_adviser_adopted: bool
 
     llm_calls_used: int
     timed_out: bool
@@ -142,6 +154,7 @@ class NegotiationMultiAgentGraph:
         self.graph_rag = graph_rag
         self.game_theory = game_theory_strategy or GameTheoryStrategy(curve="adaptive_nash")
         self.rl_agent = rl_agent or RLNegotiationAgent()
+        self.adaptive_strategy = AdaptiveAgenticStrategy()
         self._rule_strategy = RuleBasedNegotiationStrategy()
         self._fixed_strategy = FixedPriceStrategy()
 
@@ -201,6 +214,12 @@ class NegotiationMultiAgentGraph:
             "gt_snapshot": {},
             "rl_metadata": {},
             "proposal": None,
+            "prior_strategic_memory": {},
+            "updated_strategic_memory": {},
+            "tactical_posture": "ANCHOR_FIRM",
+            "posture_reason": "",
+            "opportunity_cost": 0.0,
+            "rl_adviser_adopted": False,
             "llm_calls_used": 0,
             "timed_out": False,
             "caps_tripped": [],
@@ -263,6 +282,10 @@ class NegotiationMultiAgentGraph:
                 },
                 "game_theory": final_state.get("gt_snapshot", {}),
                 "rl_inference": final_state.get("rl_metadata", {}),
+                "tactical_posture": final_state.get("tactical_posture", "ANCHOR_FIRM"),
+                "posture_reason": final_state.get("posture_reason", ""),
+                "opportunity_cost": final_state.get("opportunity_cost", 0.0),
+                "rl_adviser_adopted": final_state.get("rl_adviser_adopted", False),
                 "rag_chunks_count": len(final_state.get("retrieved_doc_refs", [])),
                 "allow_bluffing": bool(seller_cfg.allow_bluffing),
             }
@@ -276,6 +299,7 @@ class NegotiationMultiAgentGraph:
             "retrieved_doc_refs": final_state.get("retrieved_doc_refs", []),
             "market_context": market_ctx,
             "allow_bluffing": bool(seller_cfg.allow_bluffing),
+            "strategic_memory": sanitize_seller_secrets(final_state.get("updated_strategic_memory", {})),
             "decision_trace": decision_trace,
         }
 
@@ -321,6 +345,12 @@ class NegotiationMultiAgentGraph:
         self, state: NegotiationGraphState, ctx: RuntimeContext
     ) -> Dict[str, Any]:
         t0 = time.monotonic()
+        sess = ctx.bundle.session
+        mem = load_strategic_memory(
+            getattr(sess, "strategic_memory", None),
+            buyer_identity_verified=bool(getattr(sess, "buyer_identity_verified", False)),
+            memory_consent_granted=bool(getattr(sess, "memory_consent_granted", False)),
+        )
         event = ToolExecutionEvent(
             iteration=0,
             node="session_memory_loader",
@@ -328,9 +358,15 @@ class NegotiationMultiAgentGraph:
             status="executed",
             latency_ms=round((time.monotonic() - t0) * 1000.0, 2),
             data_origin="database_inventory",
-            summary=f"Loaded {len(ctx.offer_history)} historical offer records.",
+            summary=(
+                f"Loaded {len(ctx.offer_history)} offers; scope={mem.memory_scope}; "
+                f"prior_posture={mem.current_tactical_posture}"
+            ),
         )
-        return {"tool_events": [event.model_dump()]}
+        return {
+            "prior_strategic_memory": mem.model_dump(),
+            "tool_events": [event.model_dump()],
+        }
 
     def _node_intent_classifier(
         self, state: NegotiationGraphState, ctx: RuntimeContext
@@ -568,14 +604,24 @@ class NegotiationMultiAgentGraph:
                     }
                     for chunk in retrieval.chunks
                 ]
-                sufficient = len(refs) > 0 and not retrieval.low_confidence
+                # Prioritize novel (not-yet-presented) evidence chunks across rounds while keeping relevance.
+                prior_ev = set(
+                    (state.get("prior_strategic_memory") or {})
+                    .get("observed_facts", {})
+                    .get("previously_presented_evidence", [])
+                )
+                novel_refs = [r for r in refs if str(r.get("chunk_id")) not in prior_ev]
+                seen_refs = [r for r in refs if str(r.get("chunk_id")) in prior_ev]
+                ordered_refs = (novel_refs + seen_refs)[: rag_inp.top_k]
+
+                sufficient = len(ordered_refs) > 0 and not retrieval.low_confidence
                 abstention = (
                     None
                     if sufficient
                     else "Retrieved knowledge chunks lacked high-confidence verification."
                 )
                 rag_out = EvidenceRetrievalOutput(
-                    chunks=refs,
+                    chunks=ordered_refs,
                     low_confidence=retrieval.low_confidence,
                     sufficient=sufficient,
                     abstention_reason=abstention,
@@ -744,18 +790,72 @@ class NegotiationMultiAgentGraph:
         )
         rl_proposal = self.rl_agent.propose(obs)
 
-        final_proposal = self._select_proposal(
-            strategy_mode=strategy_mode,
-            current_seller_price=current_seller_price,
-            buyer_offer=buyer_offer,
-            min_price=min_price,
-            target_price=target_price,
-            max_concession=max_concession,
-            next_round=next_round,
-            max_rounds=max_rounds,
-            gt_decision=gt_decision,
-            rl_proposal=rl_proposal,
+        prev_mem = StrategicMemoryState.model_validate(state["prior_strategic_memory"])
+        opp_cost = compute_opportunity_cost(
+            initial_asking_price=state["asking_price"],
+            min_acceptable_price=min_price,
+            inventory_qty=inv_qty,
+            demand_index=demand_idx,
         )
+
+        posture = "CONTROLLED_CONCESSION"
+        posture_reason = "Strategy evaluation completed."
+        rl_adopted = False
+
+        if strategy_mode == "agentic":
+            agentic_res = self.adaptive_strategy.decide(
+                initial_asking_price=state["asking_price"],
+                current_seller_price=current_seller_price,
+                min_acceptable_price=min_price,
+                target_price=target_price,
+                max_concession_per_turn=max_concession,
+                buyer_offer=buyer_offer,
+                est_buyer_wtp=est_wtp,
+                buyer_desperation=desperation,
+                concession_velocity=float(buyer_info.get("concession_velocity", 0.0)),
+                rejection_streak=int(buyer_info.get("rejection_streak", 0)),
+                demand_index=demand_idx,
+                competition_index=comp_idx,
+                inventory_qty=inv_qty,
+                current_round=next_round,
+                max_rounds=max_rounds,
+                gt_decision=gt_decision,
+                rl_proposal=rl_proposal,
+                memory=prev_mem,
+                has_competitor_claim=(
+                    intent_info.get("primary_intent") == "COMPETITOR_CLAIM"
+                    or "COMPETITOR_CLAIM" in intent_info.get("secondary_intents", [])
+                ),
+                verified_alternatives_count=len(
+                    (market_info or {}).get("verified_alternatives", [])
+                ),
+                evidence_available=len(state.get("retrieved_doc_refs", [])) > 0,
+            )
+            final_proposal = agentic_res.proposal
+            posture = agentic_res.posture
+            posture_reason = agentic_res.posture_reason
+            opp_cost = agentic_res.opportunity_cost
+            rl_adopted = agentic_res.rl_adviser_adopted
+        else:
+            final_proposal = self._select_proposal(
+                strategy_mode=strategy_mode,
+                current_seller_price=current_seller_price,
+                buyer_offer=buyer_offer,
+                min_price=min_price,
+                target_price=target_price,
+                max_concession=max_concession,
+                next_round=next_round,
+                max_rounds=max_rounds,
+                gt_decision=gt_decision,
+                rl_proposal=rl_proposal,
+            )
+            if final_proposal.action == NegotiationAction.ACCEPT:
+                posture = "CLOSE_DEAL"
+            elif final_proposal.action == NegotiationAction.REJECT:
+                posture = "CREDIBLE_REFUSAL"
+            elif state.get("retrieved_doc_refs"):
+                posture = "EVIDENCE_DEFENSE"
+            rl_adopted = bool(rl_proposal.metadata.get("rl_used") and strategy_mode in ("rl", "hybrid"))
 
         executed.append("strategy_agent")
         events.append(
@@ -766,30 +866,70 @@ class NegotiationMultiAgentGraph:
                 status="executed",
                 latency_ms=round((time.monotonic() - t0) * 1000.0, 2),
                 data_origin="deterministic_engine",
-                summary=f"Selected {final_proposal.action.value} (proposed_price={final_proposal.proposed_price})",
+                summary=f"Selected {final_proposal.action.value} (posture={posture}, proposed_price={final_proposal.proposed_price})",
             ).model_dump()
         )
         return {
             "proposal": asdict(final_proposal),
             "gt_snapshot": gt_decision.snapshot,
             "rl_metadata": rl_proposal.metadata,
+            "tactical_posture": posture,
+            "posture_reason": posture_reason,
+            "opportunity_cost": opp_cost,
+            "rl_adviser_adopted": rl_adopted,
             "executed_tools": executed,
             "tool_events": events,
         }
 
     def _node_finalize(self, state: NegotiationGraphState) -> Dict[str, Any]:
-        if state.get("proposal") is not None:
-            return {}
+        proposal_dict = state.get("proposal")
+        posture = state.get("tactical_posture") or "ANCHOR_FIRM"
+        posture_reason = state.get("posture_reason") or ""
 
-        # Product question / fallback finalization when strategy_agent was intentionally skipped.
-        current_price = state["current_seller_price"]
-        prop = StrategicProposal(
-            action=NegotiationAction.COUNTER_HIGH,
-            proposed_price=current_price,
-            rationale="Answered buyer inquiry using grounded evidence while maintaining asking price.",
-            confidence=0.85,
+        if proposal_dict is None:
+            current_price = state["current_seller_price"]
+            prop = StrategicProposal(
+                action=NegotiationAction.COUNTER_HIGH,
+                proposed_price=current_price,
+                rationale="Answered buyer inquiry using grounded evidence while maintaining asking price.",
+                confidence=0.85,
+            )
+            proposal_dict = asdict(prop)
+            posture = "EVIDENCE_DEFENSE" if state.get("retrieved_doc_refs") else "ANCHOR_FIRM"
+            posture_reason = "Inquiry turn defended with verified product evidence."
+
+        prev_mem = load_strategic_memory(state.get("prior_strategic_memory"))
+        buyer_info = state.get("buyer_analysis") or {}
+        raw_action = proposal_dict.get("action", NegotiationAction.COUNTER_HIGH.value)
+        action_str = raw_action.value if isinstance(raw_action, NegotiationAction) else str(raw_action)
+        proposed_price = float(proposal_dict.get("proposed_price") or state["current_seller_price"])
+        session_status = "ACCEPTED" if action_str == NegotiationAction.ACCEPT.value else "ACTIVE"
+
+        updated_mem = update_strategic_memory(
+            prev_memory=prev_mem,
+            round_number=state["next_round"],
+            buyer_message=state["buyer_message"],
+            buyer_offer=state["buyer_offer"],
+            budget_cap_detected=buyer_info.get("budget_cap_detected"),
+            est_wtp=buyer_info.get("est_wtp", state.get("prev_est_wtp")),
+            desperation=float(buyer_info.get("desperation", 0.35)),
+            wtp_confidence=float(buyer_info.get("wtp_confidence", 0.4)),
+            uncertain_signals=buyer_info.get("uncertain_signals", []),
+            seller_action=action_str,
+            seller_price=proposed_price,
+            session_status=session_status,
+            new_posture=posture,  # type: ignore[arg-type]
+            posture_reason=posture_reason,
+            retrieved_doc_refs=state.get("retrieved_doc_refs", []),
+            opportunity_cost=float(state.get("opportunity_cost", 0.0)),
         )
-        return {"proposal": asdict(prop)}
+
+        return {
+            "proposal": proposal_dict,
+            "tactical_posture": posture,
+            "posture_reason": posture_reason,
+            "updated_strategic_memory": updated_mem.model_dump(),
+        }
 
     def _select_proposal(
         self,

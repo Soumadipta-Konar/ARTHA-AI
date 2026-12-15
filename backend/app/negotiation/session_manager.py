@@ -151,6 +151,7 @@ class SessionManager:
         game_theory_snapshot: Dict[str, Any],
         retrieved_doc_refs: List[Dict[str, Any]],
         decision_trace: Dict[str, Any],
+        strategic_memory: Optional[Dict[str, Any]] = None,
         idempotency_key: Optional[str] = None,
         idempotency_payload: Optional[Dict[str, Any]] = None,
     ) -> NegotiationSession:
@@ -185,6 +186,8 @@ class SessionManager:
             }
             if buyer_offer is not None:
                 sess_values["current_buyer_offer"] = round(buyer_offer, 2)
+            if strategic_memory is not None:
+                sess_values["strategic_memory"] = strategic_memory
             if new_status == "ACCEPTED":
                 sess_values["agreed_price"] = round(seller_price, 2)
 

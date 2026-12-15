@@ -12,6 +12,7 @@ from app.core.logging import get_logger
 from app.game_theory.strategy import GameTheoryStrategy
 from app.negotiation.session_manager import SessionBundle
 from app.negotiation.strategy import RuleBasedNegotiationStrategy
+from app.rag.graph_rag import HybridGraphRAGRetriever
 from app.rag.rag_pipeline import RAGPipeline
 from app.reinforcement_learning.rl_agent import RLNegotiationAgent
 
@@ -27,6 +28,7 @@ class SellerAgent:
         buyer_analyzer: Optional[BuyerAnalyzer] = None,
         market_agent: Optional[MarketAgent] = None,
         rag_pipeline: Optional[RAGPipeline] = None,
+        graph_rag: Optional[HybridGraphRAGRetriever] = None,
         game_theory_strategy: Optional[GameTheoryStrategy] = None,
         rl_agent: Optional[RLNegotiationAgent] = None,
         intent_classifier: Optional[IntentClassifier] = None,
@@ -34,6 +36,7 @@ class SellerAgent:
         self.buyer_analyzer = buyer_analyzer or BuyerAnalyzer()
         self.market_agent = market_agent or MarketAgent()
         self.rag_pipeline = rag_pipeline
+        self.graph_rag = graph_rag
         self.game_theory = game_theory_strategy or GameTheoryStrategy(curve="adaptive_nash")
         self.rl_agent = rl_agent or RLNegotiationAgent()
         self.intent_classifier = intent_classifier or IntentClassifier()
@@ -43,6 +46,7 @@ class SellerAgent:
             buyer_analyzer=self.buyer_analyzer,
             market_agent=self.market_agent,
             rag_pipeline=self.rag_pipeline,
+            graph_rag=self.graph_rag,
             game_theory_strategy=self.game_theory,
             rl_agent=self.rl_agent,
         )

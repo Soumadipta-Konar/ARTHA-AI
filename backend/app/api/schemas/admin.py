@@ -21,3 +21,14 @@ class RagIngestResponse(BaseModel):
     chunks_added: int
     chunks_skipped: int
     total_chunks_in_store: int
+
+
+class GraphIngestResponse(BaseModel):
+    """Summary returned after building and optionally syncing Knowledge Graph."""
+
+    documents_loaded: int
+    nodes_total: int
+    edges_total: int
+    rejected_candidates_count: int
+    neo4j_synced: bool
+    neo4j_sync_details: dict = {}

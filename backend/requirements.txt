@@ -6,10 +6,11 @@ pydantic-settings>=2.6.0
 python-dotenv>=1.0.1
 python-multipart>=0.0.18
 
-# Database & Vector Store
+# Database & Vector / Graph Store
 sqlalchemy>=2.0.36
 pgvector>=0.3.6
 psycopg[binary]>=3.2.0
+neo4j>=5.26.0
 
 # Hybrid RAG, NLP & RL
 numpy>=2.1.0

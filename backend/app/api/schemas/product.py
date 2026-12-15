@@ -35,4 +35,7 @@ class HealthResponse(BaseModel):
     rag_chunks_count: int
     rl_policy_trained: bool
     gemini_configured: bool
+    neo4j_configured: bool = False
+    neo4j_connected: bool = False
+    graph_backend: str = "uninitialized"
     note: Optional[str] = None

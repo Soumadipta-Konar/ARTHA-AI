@@ -33,6 +33,7 @@ from app.negotiation.strategy import (
     StrategicProposal,
 )
 from app.rag.dense_retriever import RetrievalFilters
+from app.rag.graph_rag import HybridGraphRAGRetriever
 from app.rag.rag_pipeline import RAGPipeline
 from app.reinforcement_learning.rl_agent import RLNegotiationAgent
 from app.reinforcement_learning.state import NegotiationStateObservation
@@ -82,6 +83,9 @@ class NegotiationGraphState(TypedDict):
     retrieved_doc_refs: List[Dict[str, Any]]
     rag_low_confidence: bool
     rag_abstention_reason: Optional[str]
+    graph_facts: List[Dict[str, Any]]
+    graph_backend: str
+    neo4j_connected: bool
 
     buyer_analysis: Optional[Dict[str, Any]]
     market_context: Optional[Dict[str, Any]]
@@ -127,6 +131,7 @@ class NegotiationMultiAgentGraph:
         buyer_analyzer: Optional[BuyerAnalyzer] = None,
         market_agent: Optional[MarketAgent] = None,
         rag_pipeline: Optional[RAGPipeline] = None,
+        graph_rag: Optional[HybridGraphRAGRetriever] = None,
         game_theory_strategy: Optional[GameTheoryStrategy] = None,
         rl_agent: Optional[RLNegotiationAgent] = None,
     ) -> None:
@@ -134,6 +139,7 @@ class NegotiationMultiAgentGraph:
         self.buyer_analyzer = buyer_analyzer or BuyerAnalyzer()
         self.market_agent = market_agent or MarketAgent()
         self.rag_pipeline = rag_pipeline
+        self.graph_rag = graph_rag
         self.game_theory = game_theory_strategy or GameTheoryStrategy(curve="adaptive_nash")
         self.rl_agent = rl_agent or RLNegotiationAgent()
         self._rule_strategy = RuleBasedNegotiationStrategy()
@@ -187,6 +193,9 @@ class NegotiationMultiAgentGraph:
             "retrieved_doc_refs": [],
             "rag_low_confidence": False,
             "rag_abstention_reason": None,
+            "graph_facts": [],
+            "graph_backend": "unavailable",
+            "neo4j_connected": False,
             "buyer_analysis": None,
             "market_context": None,
             "gt_snapshot": {},
@@ -233,6 +242,9 @@ class NegotiationMultiAgentGraph:
                 "retrieval_attempts": final_state.get("retrieval_attempts", 0),
                 "rag_low_confidence": final_state.get("rag_low_confidence", False),
                 "rag_abstention_reason": final_state.get("rag_abstention_reason"),
+                "graph_facts": final_state.get("graph_facts", []),
+                "graph_backend": final_state.get("graph_backend", "unavailable"),
+                "neo4j_connected": final_state.get("neo4j_connected", False),
                 "latency_ms": total_ms,
                 "llm_calls_used": final_state.get("llm_calls_used", 0),
                 "caps_tripped": final_state.get("caps_tripped", []),
@@ -513,7 +525,7 @@ class NegotiationMultiAgentGraph:
             t0 = time.monotonic()
             attempt = state["retrieval_attempts"] + 1
             broaden = attempt > 1
-            if self.rag_pipeline is not None and ctx.db is not None:
+            if (self.graph_rag is not None or self.rag_pipeline is not None) and ctx.db is not None:
                 rag_inp = EvidenceRetrievalInput(
                     query=f"{ctx.bundle.product.sku} {ctx.bundle.product.name} {state['buyer_message']}".strip(),
                     product_sku=ctx.bundle.product.sku,
@@ -525,12 +537,21 @@ class NegotiationMultiAgentGraph:
                     if broaden
                     else RetrievalFilters(product_id=rag_inp.product_sku, include_confidential=False)
                 )
-                retrieval = self.rag_pipeline.retrieve(
-                    ctx.db,
-                    query=rag_inp.query,
-                    top_k=rag_inp.top_k,
-                    filters=filters,
-                )
+                if self.graph_rag is not None:
+                    retrieval = self.graph_rag.retrieve(
+                        ctx.db,
+                        query=rag_inp.query,
+                        top_k=rag_inp.top_k,
+                        filters=filters,
+                    )
+                else:
+                    assert self.rag_pipeline is not None
+                    retrieval = self.rag_pipeline.retrieve(
+                        ctx.db,
+                        query=rag_inp.query,
+                        top_k=rag_inp.top_k,
+                        filters=filters,
+                    )
                 refs = [
                     {
                         "chunk_id": chunk.chunk_id,
@@ -563,6 +584,9 @@ class NegotiationMultiAgentGraph:
                 updates["retrieved_doc_refs"] = rag_out.chunks
                 updates["rag_low_confidence"] = rag_out.low_confidence
                 updates["rag_abstention_reason"] = rag_out.abstention_reason
+                updates["graph_facts"] = getattr(retrieval, "graph_facts", [])
+                updates["graph_backend"] = getattr(retrieval, "graph_backend", "hybrid_only")
+                updates["neo4j_connected"] = bool(getattr(retrieval, "neo4j_connected", False))
                 updates["retrieval_attempts"] = attempt
                 updates["evidence_sufficient"] = len(rag_out.chunks) > 0
                 if "evidence_rag" not in executed:

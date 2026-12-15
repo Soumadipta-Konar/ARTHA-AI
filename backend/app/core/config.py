@@ -45,6 +45,14 @@ class Settings(BaseSettings):
     AGENT_TURN_TIMEOUT_SECONDS: float = Field(default=12.0, ge=1.0, le=120.0)
     AGENT_MAX_RETRIEVAL_ATTEMPTS: int = Field(default=2, ge=1, le=4)
 
+    # Knowledge Graph / Neo4j AuraDB
+    NEO4J_URI: str = ""
+    NEO4J_USERNAME: str = "neo4j"
+    NEO4J_PASSWORD: str = ""
+    NEO4J_DATABASE: str = "neo4j"
+    GRAPH_QUERY_TIMEOUT_SECONDS: float = Field(default=3.0, ge=0.5, le=30.0)
+    GRAPH_SNAPSHOT_PATH: str = str(BASE_DIR / "backend" / "data" / "models" / "graph_snapshot.json")
+
     @model_validator(mode="after")
     def _validate_production_secrets(self) -> "Settings":
         if self.APP_ENV.lower() == "production":

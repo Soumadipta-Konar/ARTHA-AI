@@ -5,11 +5,13 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_embedder, get_ingestion_tools
-from app.api.schemas.admin import RagIngestRequest, RagIngestResponse
+from app.api.dependencies import get_embedder, get_graph_client, get_ingestion_tools
+from app.api.schemas.admin import GraphIngestResponse, RagIngestRequest, RagIngestResponse
 from app.core.config import BASE_DIR
 from app.core.security import require_admin_api_key
 from app.database.db import get_db
+from app.graph.client import Neo4jGraphClient
+from app.graph.ingestion import GraphIngestionPipeline
 from app.rag.embeddings import EmbedderProtocol
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -63,4 +65,42 @@ def ingest_rag_documents(
         chunks_added=summary.chunks_added,
         chunks_skipped=summary.chunks_skipped,
         total_chunks_in_store=total_chunks,
+    )
+
+
+@router.post(
+    "/graph/ingest",
+    response_model=GraphIngestResponse,
+    dependencies=[Depends(require_admin_api_key)],
+)
+def ingest_knowledge_graph(
+    payload: RagIngestRequest = RagIngestRequest(),
+    graph_client: Neo4jGraphClient = Depends(get_graph_client),
+) -> GraphIngestResponse:
+    """Build Knowledge Graph from KB and upsert idempotently to Neo4j AuraDB if configured."""
+    target_dir = Path(payload.directory) if payload.directory else DEFAULT_KB_DIR
+    resolved = target_dir.resolve()
+    if not resolved.is_relative_to(BASE_DIR.resolve()):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ingestion directory must reside within workspace.",
+        )
+    if not resolved.exists():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Knowledge directory not found: {resolved}",
+        )
+
+    report = GraphIngestionPipeline().ingest(
+        kb_dir=resolved,
+        neo4j_client=graph_client,
+        sync_neo4j=True,
+    )
+    return GraphIngestResponse(
+        documents_loaded=report.documents_loaded,
+        nodes_total=report.nodes_total,
+        edges_total=report.edges_total,
+        rejected_candidates_count=report.rejected_candidates_count,
+        neo4j_synced=report.neo4j_synced,
+        neo4j_sync_details=report.neo4j_sync_details,
     )

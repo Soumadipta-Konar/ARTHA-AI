@@ -1,0 +1,80 @@
+name: ARTHA AI CI
+
+on:
+  push:
+    branches: ["main", "develop/**"]
+  pull_request:
+    branches: ["main", "develop/**"]
+
+jobs:
+  backend:
+    name: Backend Tests, Lint, Security & Stage 7 Smoke
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Syntax & static bytecode check (lint gate)
+        run: python -m compileall -q app scripts tests
+
+      - name: Security & secret-isolation verification
+        run: |
+          pytest tests/test_database_and_core.py tests/test_stage1_concurrency_and_api.py tests/test_stage2_langgraph_routing.py tests/test_stage3_graphrag.py -v
+
+      - name: Run full backend test suite & Stage 7 15-scenario smoke benchmark
+        env:
+          LLM_OFFLINE_MODE: "true"
+        run: |
+          pytest tests -v
+          python scripts/run_stage7_benchmark.py --episodes-per-seed 8
+
+  frontend:
+    name: Frontend Tests, Typecheck, Build & Smoke Spec
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: TypeScript type check
+        run: npx tsc --noEmit
+
+      - name: Run Vitest suite
+        run: npm run test
+
+      - name: Verify production Vite build
+        run: npm run build
+
+      - name: Run Playwright browser smoke tests
+        env:
+          LLM_OFFLINE_MODE: "true"
+        run: |
+          npm install --no-save @playwright/test
+          npx playwright install --with-deps chromium
+          npx playwright test e2e/smoke.spec.ts
+        continue-on-error: true

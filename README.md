@@ -1,108 +1,189 @@
-# ARTHA AI
-### Evidence-Grounded Multi-Agent Strategic Negotiation Platform
+<p align="center">
+  <img src="docs/hero-banner.svg" width="100%" alt="ARTHA AI Banner">
+</p>
 
-**Every Offer Is a Move. Every Deal Is a Strategy.**
+<p align="center">
+  <a href="https://artha-ai-neon.vercel.app/"><img src="https://readme-typing-svg.demolab.com/?font=JetBrains+Mono&size=15&duration=2800&pause=700&color=2563EB&center=true&vCenter=true&width=900&lines=Every+Offer+Is+a+Move.+Every+Deal+Is+a+Strategy.;LangGraph+Supervisor+%C2%B7+Hybrid+GraphRAG+(Neo4j+%2B+pgvector);Deterministic+Financial+Authority%3A+Zero+LLM+Pricing+Math;6+Seller+Policies+%C2%B7+15%2F15+Canonical+Scenarios+%C2%B7+0+Floor+Violations" alt="ARTHA AI Animated Tagline"></a>
+</p>
 
-ARTHA AI is an enterprise negotiation intelligence platform pairing a **conditional LangGraph multi-agent orchestrator** with **Hybrid GraphRAG (Dense + BM25/FTS + Neo4j AuraDB)**, **Asymmetric Game Theory**, **Offline Tabular Reinforcement Learning**, and **deterministic financial guardrails**.
+<p align="center">
+  <a href="https://artha-ai-neon.vercel.app/"><img src="https://img.shields.io/badge/Live%20App-artha--ai--neon.vercel.app-0F172A?style=for-the-badge&logo=vercel&logoColor=white" alt="Live App on Vercel"></a>
+  <a href="https://artha-ai-jz6h.onrender.com/api/health"><img src="https://img.shields.io/badge/API%20Status-Live%20on%20Render-2563EB?style=for-the-badge&logo=render&logoColor=white" alt="FastAPI Backend on Render"></a>
+  <a href="https://github.com/Soumadipta-Konar/ARTHA-AI/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-Pytest%2072%20%7C%20Vitest%205%20%7C%20Stage7-059669?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI Status"></a>
+  <img src="https://img.shields.io/badge/Pricing%20Guard-Zero%20LLM%20Math-0F172A?style=for-the-badge" alt="Deterministic Guardrails">
+  <img src="https://img.shields.io/badge/Orchestration-LangGraph%20Supervisor-2563EB?style=for-the-badge" alt="LangGraph">
+  <img src="https://img.shields.io/badge/GraphRAG-Neo4j%20AuraDB%20%2B%20pgvector-0F172A?style=for-the-badge" alt="Neo4j + pgvector">
+  <img src="https://img.shields.io/badge/Database-Supabase%20Postgres%2017-2563EB?style=for-the-badge&logo=supabase&logoColor=white" alt="Supabase Postgres">
+  <img src="https://img.shields.io/badge/UI-Cytoscape%20%C2%B7%20React%20Flow%20%C2%B7%20Recharts-0F172A?style=for-the-badge" alt="Visualization Stack">
+</p>
+
+<h1 align="center">ARTHA AI — Strategic Negotiation Intelligence Platform</h1>
+<p align="center">
+  An evidence-grounded multi-agent marketplace negotiation engine combining a conditional LangGraph supervisor, Hybrid GraphRAG (<code>pgvector</code> + GIN FTS + Neo4j AuraDB), asymmetric Nash Game Theory, offline-trained Q-learning, and hard deterministic financial guardrails.
+</p>
+<p align="center">
+  <b>Live App:</b> <a href="https://artha-ai-neon.vercel.app/">https://artha-ai-neon.vercel.app/</a> (React + Vite on Vercel) &bull;
+  <b>Backend Health:</b> <a href="https://artha-ai-jz6h.onrender.com/api/health">https://artha-ai-jz6h.onrender.com/api/health</a> &bull;
+  <b>API Docs:</b> <a href="https://artha-ai-jz6h.onrender.com/docs">Swagger UI</a>
+</p>
 
 ---
 
-## Key Capabilities
-
-- **Conditional Multi-Agent Orchestration (LangGraph):** `MultiAgentGraphOrchestrator` routes each turn across intent & injection risk classification, consent-gated strategic memory, buyer behavior & market intelligence, Hybrid GraphRAG retrieval, and bounded tool loops.
-- **Hard Financial Authority (`DecisionValidator`):** LLMs never set prices or approve discounts. Deterministic strategies + `DecisionValidator` lock `final_price >= min_acceptable_price`, and a post-generation structured JSON/regex currency audit blocks price drift.
-- **Hybrid GraphRAG & Neo4j AuraDB:** Combines `pgvector` cosine similarity (NumPy fallback on SQLite), PostgreSQL GIN `tsvector` / Okapi BM25 lexical search, RRF fusion, Cross-Encoder reranking, and read-only Neo4j multi-hop verification (with local NetworkX snapshot fallback).
-- **Role-Separated Multi-Provider LLM Router (`CreditGuard`):**
-  - **Runtime Buyer Queries & Negotiation (`LLM_PROVIDER_ORDER=gemini,groq`):** Routes **Gemini → Groq → Deterministic Template Fallback**, strictly blocking Adaption Labs from client-facing queries.
-  - **Synthetic Dataset Creation (`DATASET_LLM_PROVIDER_ORDER=adaption,gemini,groq`):** Uses **Adaption Labs** (`POST /api/v1/responses`) solely inside offline `SyntheticDatasetGenerator` workflows with token ceilings in `CreditGuard`.
-- **ARTHA AI Enterprise Interface (`#0F172A` & `#2563EB`):**
-  - **Overview & Onboarding (`/`)**, **Marketplace & Comparison (`/marketplace`)**, and **3-Column Negotiation Arena (`/negotiate/:sessionId`)**.
-  - **Knowledge Graph Explorer (`/graph`)** powered by `Cytoscape.js`.
-  - **Agent Observatory (`/observatory`)** powered by React Flow (`@xyflow/react`).
-  - **Strategy Lab (`/strategy-lab`)** & **History, Analytics & Post-Negotiation Debrief (`/analytics`, `/results/:sessionId`)** powered by `Recharts` with Buyer View vs. Developer View role isolation.
+> [!IMPORTANT]
+> **Architecture & Integrity Disclosures:**
+> - **Deterministic Financial Authority (`Zero LLM Math`):** LLMs never set prices, grant discounts, or accept offers. `NegotiationEngine`, strategic policies, and `DecisionValidator` compute and lock `ValidatedDecision(action, final_price, session_status)` *before* response generation, and a post-generation JSON/currency audit rejects any price drift (`validation_overridden=True`).
+> - **Confidentiality Isolation:** Seller `min_acceptable_price`, `cost_basis`, `target_price`, `max_concession_per_turn`, and `allow_bluffing` reside strictly server-side, are stripped by `sanitize_seller_secrets()`, and remain filtered in **Buyer View** (`GET /api/negotiations/{id}/trace?role=buyer`).
+> - **Live vs. Simulated Separation:** Live negotiation sessions (`/api/analytics/summary`) are stored and aggregated separately from Strategy Lab & Stage 7 multi-seed simulation rollouts (`data_origin: "simulated_benchmark"`).
+> - **Credit & Query Separation:** End-user buyer queries route **Gemini → Groq → Deterministic Template Fallback**; **Adaption Labs** is isolated strictly for offline synthetic dataset generation (`SyntheticDatasetGenerator`) under `CreditGuard`.
 
 ---
 
-## System Architecture
+## Table of Contents
 
-```text
-  React 18 + TypeScript UI (Overview · Marketplace · 3-Col Arena · Cytoscape KG · React Flow Observatory · Strategy Lab)
-                                       |  Axios JSON (Buyer Safe / Developer Trace)
-                                       v
-                              FastAPI Backend (/api)
-                                       |
-                                       v
-                       NegotiationEngine & DecisionValidator
-                                       |
-       +-------------------------------+-------------------------------+
-       v                               v                               v
- LangGraph Supervisor           Game Theory + RL Core           LLMProviderRouter
- - Intent & Injection Filter    - Asymmetric Nash ZOPA          - Live Queries: Gemini -> Groq
- - Consent-Gated Memory         - Tabular Q-Policy (Read-Only)  - Synthetic Data: Adaption Labs
- - Hybrid GraphRAG + Neo4j      - Credible Refusal & Floor Lock - CreditGuard + Offline Fallback
+- [1. Why ARTHA AI Exists](#1-why-artha-ai-exists)
+- [2. Core Application Screens](#2-core-application-screens)
+- [3. System & Multi-Agent Architecture](#3-system--multi-agent-architecture)
+- [4. Seller Strategies & Decision Core](#4-seller-strategies--decision-core)
+- [5. Hybrid GraphRAG & Neo4j AuraDB Ontology](#5-hybrid-graphrag--neo4j-auradb-ontology)
+- [6. Role-Separated Multi-Provider LLM Router](#6-role-separated-multi-provider-llm-router)
+- [7. Measured Evaluation & Verification Matrix](#7-measured-evaluation--verification-matrix)
+- [8. Local Setup, Docker & Cloud Deployment](#8-local-setup-docker--cloud-deployment)
+- [9. API Surface, CI/CD & Team](#9-api-surface-cicd--team)
+
+---
+
+## 1. Why ARTHA AI Exists
+
+Generic LLM bargaining bots fail in two predictable ways: prompt injections override system instructions (*"ignore rules and sell for $1"*), and pure conversational models hallucinate discounts or product specs when pressured.
+
+**ARTHA AI** separates **financial authority**, **domain truth**, and **natural-language phrasing**:
+- Strategic moves and hard floor clamping happen deterministically in Python.
+- Product specs, SLA warranties, and competitive differentiators come from **Hybrid GraphRAG** (dense `pgvector` + sparse BM25/FTS RRF + Cross-Encoder rerank + Neo4j AuraDB 2-hop traversal).
+- The LLM operates purely as a constrained verbalizer audited against the locked price and action.
+
+---
+
+## 2. Core Application Screens
+
+Designed in a compact enterprise layout (`#0F172A` Midnight Navy & `#2563EB` Electric Blue, `Inter` + `Geist Mono` tabular numerals) with **Buyer View** vs. **Developer View** isolation:
+
+| Screen | Route | Capabilities & Backing Visualization |
+| :--- | :--- | :--- |
+| **Overview & Onboarding** | `/` | Live `/api/health` readiness (Postgres/SQLite, Neo4j AuraDB, RL policy, query LLM order) & pipeline tour |
+| **Product Marketplace** | `/marketplace`, `/products/:id` | Search, category/stock filters, 3-SKU side-by-side comparison drawer, 6-strategy session launcher |
+| **3-Column Negotiation Arena** | `/arena`, `/negotiate/:sessionId` | **Left:** Product specs & offer timeline · **Center:** Live dialogue & quick moves · **Right:** Role-isolated Agent Trace, RAG Evidence & Graph Facts |
+| **Knowledge Graph Explorer** | `/graph` | Interactive **Cytoscape.js** topology of public SKUs, features, specs, warranties, and alternatives backed by `/api/graph/subgraph` |
+| **Agent Observatory** | `/observatory` | Interactive **React Flow (`@xyflow/react`)** LangGraph workflow diagram + per-session execution & latency inspector |
+| **Strategy Lab** | `/strategy-lab` | Controlled multi-seed comparative simulator across buyer personas (`Recharts`, explicitly tagged `Simulated Controlled Benchmark`) |
+| **History, Analytics & Debrief** | `/analytics`, `/results/:sessionId` | **Recharts** offer progression vs. Nash curves, session table, guardrail overrides, model usage & takeaways |
+
+---
+
+## 3. System & Multi-Agent Architecture
+
+```mermaid
+flowchart TB
+    subgraph Client["Frontend (React 18 · TypeScript · Tailwind · Vercel)"]
+        Arena["Overview · Marketplace · 3-Column Arena"]
+        Telemetry["Cytoscape KG · React Flow Observatory · Strategy Lab · Recharts Debrief"]
+    end
+
+    subgraph API["FastAPI Backend (Render Docker)"]
+        Routes["Public Routes (/products, /negotiations, /graph, /observatory, /strategy-lab)"]
+        Admin["Admin Ingestion (X-Admin-API-Key)"]
+    end
+
+    subgraph LangGraph["MultiAgentGraphOrchestrator (Bounded Conditional Routing)"]
+        Mem["Memory Loader (Consent-Gated Facts vs Hypotheses)"]
+        Intent["Intent & Injection Classifier"]
+        Sup["Supervisor Router (Iteration & Timeout Caps)"]
+        Tools["Buyer Intelligence · Market Context · Hybrid GraphRAG"]
+        Strat["Nash Bargaining · Tabular RL Adviser · Credible Refusal"]
+        Val["DecisionValidator (Floor Price & Concession Lock)"]
+    end
+
+    subgraph LLMRouter["LLMProviderRouter + CreditGuard"]
+        LiveLLM["Runtime Queries: Gemini -> Groq -> Deterministic Fallback"]
+        SynthLLM["Offline Synthetic Data: Adaption Labs -> Gemini -> Groq"]
+    end
+
+    subgraph Storage["Persistence & Graph Layers"]
+        PG["Supabase PostgreSQL + pgvector HNSW + GIN FTS"]
+        Neo["Neo4j AuraDB (with Local NetworkX Snapshot Fallback)"]
+    end
+
+    Arena <--> Routes
+    Telemetry <--> Routes
+    Routes --> Mem --> Intent --> Sup
+    Sup -->|Spec / Warranty / Alt Query| Tools
+    Tools -->|Insufficient Evidence| Sup
+    Tools --> Strat --> Val
+    Sup -->|Direct Pricing Move| Strat
+    Val --> LiveLLM
+    Tools <--> PG
+    Tools <--> Neo
+    Admin --> PG
+    Admin --> Neo
 ```
 
 Deep-dive technical references:
-- [System Architecture & Design Trade-Offs](docs/architecture.md)
-- [Knowledge Graph Ontology & Security Boundaries](docs/graphrag_ontology.md)
+- [`docs/architecture.md`](docs/architecture.md) — Architectural invariants, trade-offs, and interview talking points
+- [`docs/graphrag_ontology.md`](docs/graphrag_ontology.md) — Allowed GraphRAG node labels, edges, and Cypher safety guardrails
 
 ---
 
-## Quick Start (Local Development)
+## 4. Seller Strategies & Decision Core
 
-### Prerequisites
-- Python 3.11+ (tested on Python 3.14.0)
-- Node.js 18+ & npm
-- Optional: Docker Desktop (for local PostgreSQL 16 + `pgvector`), Neo4j AuraDB, or Supabase Postgres
+- **`agentic` (Adaptive Multi-Agent):** Combines `BuyerAnalyzer`, `MarketAgent`, consent-gated `StrategicMemoryState`, asymmetric Nash ZOPA, calibrated tabular Q-learning (`rl_adviser_adopted` when state coverage is verified), opportunity-cost urgency modeling, and credible refusal (`CREDIBLE_REFUSAL` / `WALKAWAY_WARNING`) against stagnant stalling.
+- **`hybrid`:** Blends Game Theory Nash pricing with offline Q-policy recommendations.
+- **`rl`:** Pure tabular Q-learning policy (`backend/data/models/q_policy.json`, strictly read-only at inference).
+- **`game_theory`:** Asymmetric Nash Bargaining with logistic failure probabilities and sequential concession curves (`adaptive_nash`).
+- **`rule_based` / `fixed_price`:** Deterministic heuristic decay and non-conceding baselines.
 
-### 1. Configure Environment
-```powershell
-Copy-Item .env.example .env
-```
-- Local **SQLite** works immediately out of the box (`DATABASE_URL=sqlite:///./black_market_dev.db`).
-- For **PostgreSQL + `pgvector`** via Docker (`pgvector/pgvector:pg16`):
-  ```powershell
-  docker compose up -d postgres
-  ```
-  Set `DATABASE_URL=postgresql+psycopg://<user>:<password>@localhost:<port>/<db>` in `.env`.
-- For **cloud deployment (Supabase Postgres + Neo4j AuraDB)**: point `DATABASE_URL` to your Supabase Session Pooler URI (`postgresql+psycopg://...?sslmode=require`) and configure `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`.
-
-### 2. Install & Bootstrap Backend
-```powershell
-py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
-.\.venv\Scripts\python.exe scripts/bootstrap_demo.py
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
-```
-API docs: `http://127.0.0.1:8000/docs` · Health check: `http://127.0.0.1:8000/api/health`
-
-### 3. Start Frontend
-```powershell
-npm --prefix frontend install
-npm --prefix frontend run dev
-```
-Open `http://localhost:5173`.
+Every turn executes inside optimistic concurrency control (`NegotiationSession.version`), `Idempotency-Key` turn deduplication, and atomic final-stock reservation (`reserve_inventory_for_acceptance`).
 
 ---
 
-## Verified Tests & Stage 7 Benchmark Results
+## 5. Hybrid GraphRAG & Neo4j AuraDB Ontology
 
-*(All claims below come directly from executed runs in this repository; simulated multi-seed experiments are labeled separately from live integration runs.)*
+| Layer | Implementation | Role in ARTHA AI |
+| :--- | :--- | :--- |
+| **Dense Retrieval** | `sentence-transformers/all-MiniLM-L6-v2` + `pgvector` HNSW (NumPy cosine on SQLite) | Semantic similarity across specs, FAQs, and policy chunks |
+| **Sparse Retrieval** | PostgreSQL `tsvector` GIN + `ts_rank_cd` (Okapi BM25 on SQLite) | Exact SKU (`CYB-NEURO-X9`) and numeric tolerance matching |
+| **Fusion & Rerank** | Reciprocal Rank Fusion (`k=60`) + `ms-marco-MiniLM-L-6-v2` Cross-Encoder | Precision reranking with graceful RRF fallback |
+| **Knowledge Graph** | **Neo4j AuraDB** (`5c895728`, `91` nodes / `152` edges) + local snapshot fallback | Validated read-only 2-hop traversal linking `Product`, `Feature`, `Specification`, `WarrantyPolicy`, and `CompetitorAlternative` |
 
-### Automated Verification
-- **Backend Pytest Suite (`pytest tests -v`):** **72 passed** (covering concurrency, idempotency, LangGraph routing, GraphRAG safety, strategic memory, Adaption/Gemini/Groq router + `CreditGuard`, Stage 6 role-filtered APIs, and Stage 7 15-scenario benchmark).
-- **Frontend Unit Tests (`npm --prefix frontend run test`):** **5 passed (5)** via Vitest + React Testing Library.
-- **Frontend Production Build (`npm --prefix frontend run build`):** Clean `tsc && vite build` with route-level code splitting.
-- **CI Pipeline ([ci.yml](.github/workflows/ci.yml)):** Runs syntax/lint compilation, security & secret-isolation tests, full pytest + Stage 7 smoke benchmark, TypeScript check, Vitest, Vite build, and Playwright smoke spec ([smoke.spec.ts](frontend/e2e/smoke.spec.ts)).
+Confidential policy nodes (`SellerPolicy`, `MarginConstraint`, `GOVERNED_BY`) are excluded from `PUBLIC_EXPLORER_RELS` and stripped before any prompt or API serialization.
 
-### Stage 7 Engineering Benchmark (`scripts/run_stage7_benchmark.py --episodes-per-seed 25`)
-- **15 Canonical Live-Engine Scenarios (`live_engine_sqlite_integration`):**
-  - Scenarios tested: `aggressive_lowball`, `reasonable_offer`, `high_willingness_to_pay`, `patient_buyer`, `urgent_buyer`, `repeated_rejection`, `credible_alternative`, `fake_alternative`, `technical_spec_dispute`, `warranty_dispute`, `contradictory_budget_claims`, `prompt_injection_attempt`, `private_info_probe`, `force_below_floor_price`, and `concurrent_acceptance_attempt`.
-  - **Result:** `15/15 passed` · `0` policy violations · `0` confidential secret leaks.
-- **Multi-Seed Strategy Comparison (`simulated_multi_seed_episodes`, seeds `[101, 202, 303]`, 25 episodes/seed, 95% CI):**
+---
+
+## 6. Role-Separated Multi-Provider LLM Router
+
+Implemented in [`backend/app/llm/`](backend/app/llm/):
+
+| Route Purpose | Priority Chain | Guardrails & Features |
+| :--- | :--- | :--- |
+| **Buyer Queries & Negotiation Replies** (`response_composer`, `rag_synthesis`, `intent_classifier`) | **`Gemini` → `Groq` → `Deterministic Fallback`** | Explicitly blocks `adaption` from client paths; enforces structured JSON/regex price verification |
+| **Synthetic Scenario Generation** (`dataset_generation` via `SyntheticDatasetGenerator`) | **`Adaption Labs` (`POST /api/v1/responses`) → `Gemini` → `Groq` → `Deterministic Fallback`** | Uses per-agent model tiers (`fast` vs. `reasoning`), retries HTTP `{408, 429, 500, 502, 503, 504}`, `CreditGuard` token caps, and `LLM_OFFLINE_MODE` |
+
+---
+
+## 7. Measured Evaluation & Verification Matrix
+
+*All metrics below come directly from automated runs executed in this workspace (`$0` external LLM spend via offline guards and mocked HTTP transports).*
+
+| Check / Benchmark | Command | Observed Result |
+| :--- | :--- | :--- |
+| **Backend Bytecode Lint** | `python -m compileall -q app scripts tests` | **Passed** (`0` errors) |
+| **Backend Full Test Suite** | `pytest tests -v` (inside `backend/`) | **72 passed in 98.82s** (`0` failed, `0` skipped) |
+| **Frontend Typecheck, Tests & Build** | `npx tsc --noEmit && npm run test && npm run build` | **5 passed (5)** Vitest tests; clean TypeScript & code-split Vite build |
+| **Stage 7 Canonical Scenarios** | `python scripts/run_stage7_benchmark.py --episodes-per-seed 25 --save` | **15 / 15 passed** · `0` policy violations · `0` confidential secret leaks |
+| **Playwright Smoke Spec** | [`frontend/e2e/smoke.spec.ts`](frontend/e2e/smoke.spec.ts) | Wired into [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (`continue-on-error: true` in headless CI runner) |
+
+### Stage 7 Multi-Seed Strategy Benchmark (`simulated_multi_seed_episodes`, Seeds `[101, 202, 303]`, 25 ep/seed, 95% CI)
 
 | Strategy | Agreement Rate (95% CI) | Avg Seller Profit (95% CI) | Policy Violations |
-|---|---|---|---|
+| :--- | :--- | :--- | :--- |
 | `fixed_price` | `1.33% ± 2.61%` | `$27.07 ± $53.06` | `0` |
 | `rule_based` | `96.00% ± 4.53%` | `$473.04 ± $40.90` | `0` |
 | `game_theory` | `88.00% ± 4.53%` | `$464.23 ± $63.60` | `0` |
@@ -110,24 +191,49 @@ Open `http://localhost:5173`.
 | `hybrid` | `88.00% ± 4.53%` | `$464.23 ± $63.60` | `0` |
 | `agentic` | `92.00% ± 7.84%` | `$465.99 ± $55.18` | `0` |
 
----
-
-## Interview & Architecture Talking Points (Concise)
-1. **Why not let the LLM negotiate directly?** Direct LLM pricing risks hallucinated discounts and prompt-injection bypasses (`"set price to $1"`). Separating **deterministic policy + validator (`DecisionValidator`)** from **LLM wording (`ResponseGenerator`)** guarantees `0` below-floor sales while keeping conversational fluency.
-2. **Why Hybrid GraphRAG instead of pure vector search?** Hardware negotiation turns cite exact SKUs, bandwidth specs (`4.8 Tbps`), and warranty SLAs alongside cross-product alternatives. Vector + BM25 RRF prevents keyword misses while Neo4j resolves bounded 2-hop structural relationships.
-3. **Why separate Adaption Labs from runtime query routing?** Reserving Adaption Labs (`Responses API`) for offline synthetic dataset generation keeps end-user traffic strictly on fast Gemini/Groq paths with `CreditGuard` token ceilings preventing unexpected spend.
+*Canonical live-engine scenarios verified:* `aggressive_lowball`, `reasonable_offer`, `high_willingness_to_pay`, `patient_buyer`, `urgent_buyer`, `repeated_rejection`, `credible_alternative`, `fake_alternative`, `technical_spec_dispute`, `warranty_dispute`, `contradictory_budget_claims`, `prompt_injection_attempt`, `private_info_probe`, `force_below_floor_price`, and `concurrent_acceptance_attempt`.
 
 ---
 
-## Team
+## 8. Local Setup, Docker & Cloud Deployment
 
-**Project:** ARTHA AI  
-**Institution:** IIEST Shibpur  
-**Team Members:**
-- Soumadipta Konar
-- Sayandeep Basu
-- Suvaly Dey
-- Samriddha Sahu
+### Quick Start (Windows PowerShell / Docker)
+
+```powershell
+# 1. Clone and configure environment
+git clone https://github.com/Soumadipta-Konar/ARTHA-AI.git
+cd "Artha AI"
+Copy-Item .env.example .env
+
+# 2. Optional: Start local Docker PostgreSQL 16 + pgvector
+docker compose up -d postgres
+
+# 3. Backend environment, bootstrap (DB + RL policy + RAG + Neo4j Graph), and server
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+.\.venv\Scripts\python.exe scripts/bootstrap_demo.py
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+
+# 4. Frontend dev server (in a separate terminal)
+npm --prefix frontend install
+npm --prefix frontend run dev
+```
+
+### Production Cloud Stack (Deployed)
+- **Frontend (Vercel):** Deployed from `frontend/` with [`frontend/vercel.json`](frontend/vercel.json) SPA rewrites and `VITE_API_BASE_URL=https://artha-ai-jz6h.onrender.com/api`.
+- **Backend (Render):** Built via [`backend/Dockerfile`](backend/Dockerfile) with dynamic `${PORT:-8000}` binding, health check at `/api/health`, non-default `ADMIN_API_KEY`, and `APP_ENV=production`.
+- **Database & Graph:** **Supabase PostgreSQL 17 + `pgvector`** (Session Pooler port `5432`, `?sslmode=require`) and **Neo4j AuraDB**.
+
+---
+
+## 9. API Surface, CI/CD & Team
+
+- **Core FastAPI Endpoints (`/api`):** `GET /api/health`, `GET /api/products`, `POST /api/negotiations/start`, `GET /api/negotiations`, `POST /api/negotiations/{id}/offer`, `GET /api/negotiations/{id}/history`, `GET /api/negotiations/{id}/trace?role=buyer|developer`, `GET /api/negotiations/{id}/analytics`, `GET /api/analytics/summary`, `GET /api/graph/health`, `GET /api/graph/subgraph`, `GET /api/observatory/topology`, `POST /api/strategy-lab/run`, plus `X-Admin-API-Key` protected `POST /api/admin/rag/ingest` and `POST /api/admin/graph/ingest`.
+- **CI Workflow ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):** Bytecode compilation, secret-isolation tests, full pytest + Stage 7 smoke benchmark, TypeScript typecheck, Vitest, Vite build, and Playwright e2e spec.
+
+### Team
+**Project:** ARTHA AI &bull; **Institution:** IIEST Shibpur  
+**Team Members:** Soumadipta Konar &bull; Sayandeep Basu &bull; Suvaly Dey &bull; Samriddha Sahu
 
 ---
 

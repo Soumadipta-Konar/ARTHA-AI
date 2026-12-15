@@ -34,11 +34,36 @@ class Settings(BaseSettings):
     # Database (SQLite dev default; PostgreSQL + pgvector production target)
     DATABASE_URL: str = f"sqlite:///{(BASE_DIR / 'black_market_dev.db').as_posix()}"
 
-    # Gemini LLM
-    GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    # Multi-Provider LLM Routing
+    # Runtime queries & negotiation replies: Gemini -> Groq -> Deterministic Fallback
+    # Synthetic dataset generation: Adaption Labs -> Gemini -> Groq -> Deterministic Fallback
+    LLM_OFFLINE_MODE: bool = False
+    LLM_PROVIDER_ORDER: str = "gemini,groq"
+    DATASET_LLM_PROVIDER_ORDER: str = "adaption,gemini,groq"
     LLM_TIMEOUT_SECONDS: float = Field(default=15.0, ge=1.0, le=120.0)
     LLM_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
+
+    # Adaption Labs (Synthetic Dataset & Scenario Generation ONLY)
+    ADAPTION_API_KEY: str = ""
+    ADAPTION_BASE_URL: str = "https://api.prod.adaptionlabs.ai/api/v1"
+    ADAPTION_MODEL: str = "qwen3.8-27b"
+    ADAPTION_FAST_MODEL: str = "glm-5.3-flash"
+
+    # Gemini LLM (Fallback)
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_FAST_MODEL: str = "gemini-2.5-flash"
+
+    # Groq LLM (Fast OpenAI-Compatible Fallback)
+    GROQ_API_KEY: str = ""
+    GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
+    GROQ_MODEL: str = "llama-3.3-70b-versatile"
+    GROQ_FAST_MODEL: str = "llama-3.1-8b-instant"
+
+    # Credit & Call Budgets per Provider
+    BUDGET_ADAPTION: int = Field(default=500, ge=0)
+    BUDGET_GEMINI: int = Field(default=500, ge=0)
+    BUDGET_GROQ: int = Field(default=500, ge=0)
 
     # Multi-Agent Orchestration (LangGraph)
     AGENT_MAX_ITERATIONS: int = Field(default=3, ge=1, le=6)
@@ -93,6 +118,24 @@ class Settings(BaseSettings):
     def cors_origins_list(self) -> List[str]:
         """Parse comma-separated CORS origins into a clean list."""
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+    @property
+    def llm_provider_order_list(self) -> List[str]:
+        """Parse comma-separated runtime query LLM provider order into a clean list."""
+        return [
+            provider.strip().lower()
+            for provider in self.LLM_PROVIDER_ORDER.split(",")
+            if provider.strip()
+        ]
+
+    @property
+    def dataset_llm_provider_order_list(self) -> List[str]:
+        """Parse comma-separated synthetic dataset LLM provider order into a clean list."""
+        return [
+            provider.strip().lower()
+            for provider in self.DATASET_LLM_PROVIDER_ORDER.split(",")
+            if provider.strip()
+        ]
 
 
 @lru_cache

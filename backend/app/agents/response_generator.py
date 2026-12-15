@@ -12,6 +12,8 @@ from app.agents.market_agent import MarketContext
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.database.models import Product
+from app.llm.base import LLMCallMetadata
+from app.llm.router import LLMProviderRouter
 from app.negotiation.strategy import NegotiationAction, ValidatedDecision
 
 logger = get_logger(__name__)
@@ -36,6 +38,10 @@ class GeneratedReply:
     fallback_used: bool
     validation_overridden: bool = False
     fallback_reason: Optional[str] = None
+    provider: str = "deterministic_fallback"
+    model: str = "deterministic-template-v1"
+    latency_ms: float = 0.0
+    total_tokens: Optional[int] = None
 
 
 class ResponseGenerator:
@@ -45,10 +51,12 @@ class ResponseGenerator:
         self,
         *,
         llm_call_fn: Optional[Callable[[str, str], str]] = None,
+        llm_router: Optional[LLMProviderRouter] = None,
         timeout_seconds: Optional[float] = None,
         max_retries: Optional[int] = None,
     ) -> None:
         self._llm_call_fn = llm_call_fn
+        self._llm_router = llm_router
         self._timeout_seconds = timeout_seconds
         self._max_retries = max_retries
 
@@ -106,9 +114,21 @@ class ResponseGenerator:
 
         fallback_reason: Optional[str] = None
         validation_overridden = False
+        provider = "deterministic_fallback"
+        model = "deterministic-template-v1"
+        latency_ms = 0.0
+        total_tokens: Optional[int] = None
 
         try:
-            raw_reply, llm_used, reason = self._call_llm_bounded(system_instruction, user_prompt)
+            raw_reply, llm_used, reason, meta = self._call_llm_bounded(
+                system_instruction, user_prompt
+            )
+            if meta is not None:
+                provider = meta.provider
+                model = meta.model
+                latency_ms = meta.latency_ms
+                total_tokens = meta.total_tokens
+
             if llm_used and raw_reply:
                 validated = self._validate_and_normalize_reply(
                     raw_reply=raw_reply,
@@ -119,8 +139,13 @@ class ResponseGenerator:
                     return GeneratedReply(
                         text=validated,
                         response_source="llm",
-                        fallback_used=False,
+                        fallback_used=bool(meta.fallback_used) if meta is not None else False,
                         validation_overridden=False,
+                        fallback_reason=reason,
+                        provider=provider,
+                        model=model,
+                        latency_ms=latency_ms,
+                        total_tokens=total_tokens,
                     )
                 validation_overridden = True
                 fallback_reason = "llm_price_or_action_mismatch"
@@ -149,6 +174,10 @@ class ResponseGenerator:
             fallback_used=True,
             validation_overridden=validation_overridden,
             fallback_reason=fallback_reason,
+            provider="deterministic_fallback",
+            model="deterministic-template-v1",
+            latency_ms=latency_ms,
+            total_tokens=total_tokens,
         )
 
     def _build_prompt(
@@ -206,72 +235,84 @@ class ResponseGenerator:
         )
         return system_instruction, user_prompt
 
+    def _resolve_router(self) -> LLMProviderRouter:
+        if self._llm_router is not None:
+            return self._llm_router
+        settings = get_settings()
+        updates: Dict[str, Any] = {}
+        if self._timeout_seconds is not None:
+            updates["LLM_TIMEOUT_SECONDS"] = self._timeout_seconds
+        if self._max_retries is not None:
+            updates["LLM_MAX_RETRIES"] = self._max_retries
+        if updates:
+            settings = settings.model_copy(update=updates)
+        return LLMProviderRouter.from_settings(settings)
+
     def _call_llm_bounded(
         self, system_instruction: str, user_prompt: str
-    ) -> tuple[str, bool, Optional[str]]:
-        settings = get_settings()
-        timeout_s = self._timeout_seconds or settings.LLM_TIMEOUT_SECONDS
-        max_retries = (
-            self._max_retries if self._max_retries is not None else settings.LLM_MAX_RETRIES
-        )
-
-        if self._llm_call_fn is None and not settings.GEMINI_API_KEY:
-            return "", False, "llm_not_configured"
-
-        last_error: Optional[Exception] = None
-        for attempt in range(max_retries + 1):
-            try:
-                with ThreadPoolExecutor(max_workers=1) as pool:
-                    future = pool.submit(self._invoke_provider, system_instruction, user_prompt)
-                    text, ok = future.result(timeout=timeout_s)
-                    if ok and text:
-                        return text, True, None
-                    return "", False, "empty_llm_response"
-            except FuturesTimeoutError as exc:
-                last_error = exc
-                logger.warning(
-                    "LLM call timed out after %.1fs (attempt %d/%d).",
-                    timeout_s,
-                    attempt + 1,
-                    max_retries + 1,
-                )
-            except Exception as exc:  # noqa: BLE001
-                last_error = exc
-                logger.warning(
-                    "LLM call error (%s) on attempt %d/%d.",
-                    exc,
-                    attempt + 1,
-                    max_retries + 1,
-                )
-
-        if last_error is not None:
-            raise last_error
-        return "", False, "llm_unavailable"
-
-    def _invoke_provider(self, system_instruction: str, user_prompt: str) -> tuple[str, bool]:
+    ) -> tuple[str, bool, Optional[str], Optional[LLMCallMetadata]]:
         if self._llm_call_fn is not None:
-            text = self._llm_call_fn(system_instruction, user_prompt).strip()
-            return text, bool(text)
+            settings = get_settings()
+            timeout_s = self._timeout_seconds or settings.LLM_TIMEOUT_SECONDS
+            max_retries = (
+                self._max_retries if self._max_retries is not None else settings.LLM_MAX_RETRIES
+            )
 
-        settings = get_settings()
-        if not settings.GEMINI_API_KEY:
-            return "", False
+            last_error: Optional[Exception] = None
+            for attempt in range(max_retries + 1):
+                try:
+                    with ThreadPoolExecutor(max_workers=1) as pool:
+                        future = pool.submit(self._llm_call_fn, system_instruction, user_prompt)
+                        text = str(future.result(timeout=timeout_s) or "").strip()
+                        if text:
+                            return (
+                                text,
+                                True,
+                                None,
+                                LLMCallMetadata(
+                                    provider="custom_callable",
+                                    model="custom_callable",
+                                    latency_ms=0.0,
+                                    fallback_used=False,
+                                    tier="reasoning",
+                                ),
+                            )
+                        return "", False, "empty_llm_response", None
+                except FuturesTimeoutError as exc:
+                    last_error = exc
+                    logger.warning(
+                        "LLM call timed out after %.1fs (attempt %d/%d).",
+                        timeout_s,
+                        attempt + 1,
+                        max_retries + 1,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    last_error = exc
+                    logger.warning(
+                        "LLM call error (%s) on attempt %d/%d.",
+                        exc,
+                        attempt + 1,
+                        max_retries + 1,
+                    )
 
-        from google import genai
-        from google.genai import types
+            if last_error is not None:
+                raise last_error
+            return "", False, "llm_unavailable", None
 
-        client = genai.Client(api_key=settings.GEMINI_API_KEY)
-        response = client.models.generate_content(
-            model=settings.GEMINI_MODEL,
-            contents=user_prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                temperature=0.35,
-                response_mime_type="application/json",
-            ),
+        router = self._resolve_router()
+        result = router.generate(
+            system_instruction=system_instruction,
+            user_prompt=user_prompt,
+            purpose="negotiation_reply",
+            agent_role="response_composer",
+            temperature=0.35,
+            max_tokens=600,
+            json_mode=True,
         )
-        text = (response.text or "").strip()
-        return text, bool(text)
+        reason = "; ".join(result.errors) if result.errors else None
+        if result.text:
+            return result.text, True, reason, result.metadata
+        return "", False, reason or "llm_not_configured", result.metadata
 
     @classmethod
     def _validate_and_normalize_reply(

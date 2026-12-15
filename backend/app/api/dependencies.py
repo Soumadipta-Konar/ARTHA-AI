@@ -5,6 +5,7 @@ from functools import lru_cache
 from app.agents.response_generator import ResponseGenerator
 from app.agents.seller_agent import SellerAgent
 from app.graph.client import Neo4jGraphClient
+from app.llm.router import LLMProviderRouter
 from app.negotiation.negotiation_engine import NegotiationEngine
 from app.rag.dense_retriever import DenseRetriever
 from app.rag.document_loader import DocumentLoader
@@ -44,12 +45,22 @@ def get_graph_client() -> Neo4jGraphClient:
 
 
 @lru_cache
+def get_llm_router() -> LLMProviderRouter:
+    """Return shared multi-provider LLM router (Adaption Labs -> Gemini -> Groq)."""
+    return LLMProviderRouter.from_settings()
+
+
+@lru_cache
 def get_rag_pipeline() -> RAGPipeline:
     """Return shared Hybrid RAG pipeline."""
     dense = DenseRetriever(embedder=get_embedder())
     sparse = SparseRetriever()
     hybrid = HybridRetriever(dense_retriever=dense, sparse_retriever=sparse)
-    return RAGPipeline(hybrid_retriever=hybrid, reranker=get_reranker())
+    return RAGPipeline(
+        hybrid_retriever=hybrid,
+        reranker=get_reranker(),
+        llm_router=get_llm_router(),
+    )
 
 
 @lru_cache
@@ -69,7 +80,7 @@ def get_negotiation_engine() -> NegotiationEngine:
         graph_rag=get_graph_rag_retriever(),
         rl_agent=get_rl_agent(),
     )
-    response_generator = ResponseGenerator()
+    response_generator = ResponseGenerator(llm_router=get_llm_router())
     return NegotiationEngine(
         seller_agent=seller_agent,
         response_generator=response_generator,

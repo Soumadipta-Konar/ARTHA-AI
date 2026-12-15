@@ -177,6 +177,10 @@ class NegotiationEngine:
             "response_source": reply_meta["response_source"],
             "fallback_used": reply_meta["fallback_used"],
             "fallback_reason": reply_meta.get("fallback_reason"),
+            "llm_provider": reply_meta.get("provider", "deterministic_fallback"),
+            "llm_model": reply_meta.get("model", "deterministic-template-v1"),
+            "llm_latency_ms": reply_meta.get("latency_ms", 0.0),
+            "llm_total_tokens": reply_meta.get("total_tokens"),
             **extra_trace,
         }
 
@@ -344,6 +348,10 @@ class NegotiationEngine:
                     "response_source": meta.response_source,
                     "fallback_used": meta.fallback_used,
                     "fallback_reason": meta.fallback_reason,
+                    "provider": getattr(meta, "provider", "deterministic_fallback"),
+                    "model": getattr(meta, "model", "deterministic-template-v1"),
+                    "latency_ms": getattr(meta, "latency_ms", 0.0),
+                    "total_tokens": getattr(meta, "total_tokens", None),
                 }
             text = self.response_generator.generate(
                 product=bundle.product,

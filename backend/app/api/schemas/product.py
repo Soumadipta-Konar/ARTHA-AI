@@ -1,9 +1,9 @@
 """Pydantic schemas for public product catalog and health endpoints."""
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ProductPublicResponse(BaseModel):
@@ -35,6 +35,11 @@ class HealthResponse(BaseModel):
     rag_chunks_count: int
     rl_policy_trained: bool
     gemini_configured: bool
+    adaption_configured: bool = False
+    groq_configured: bool = False
+    llm_offline_mode: bool = False
+    active_llm_providers: List[str] = Field(default_factory=list)
+    dataset_llm_providers: List[str] = Field(default_factory=list)
     neo4j_configured: bool = False
     neo4j_connected: bool = False
     graph_backend: str = "uninitialized"

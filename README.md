@@ -1,302 +1,128 @@
-# ⚖️ ARTHA AI
-### An Intelligent AI-Powered Strategic Negotiation Platform
+# ARTHA AI
+### Evidence-Grounded Multi-Agent Strategic Negotiation Platform
 
 **Every Offer Is a Move. Every Deal Is a Strategy.**
 
-ARTHA AI is an AI-powered negotiation simulation platform where human buyers negotiate with intelligent AI sellers in a dynamic marketplace.
-
-Unlike conventional chatbot-based bargaining systems, ARTHA AI combines **Hybrid Retrieval-Augmented Generation (RAG), Game Theory, and Reinforcement Learning (RL)** to create strategic, context-aware, and adaptive negotiation experiences.
-
-The platform simulates real-world marketplace dynamics, where sellers consider buyer behaviour, product information, market conditions, inventory, profitability, and negotiation history before making decisions.
+ARTHA AI is an enterprise negotiation intelligence platform pairing a **conditional LangGraph multi-agent orchestrator** with **Hybrid GraphRAG (Dense + BM25/FTS + Neo4j AuraDB)**, **Asymmetric Game Theory**, **Offline Tabular Reinforcement Learning**, and **deterministic financial guardrails**.
 
 ---
 
-## 🚀 Key Features
+## Key Capabilities
 
-- **Intelligent AI Seller:** Negotiates with buyers using strategic decision-making (`hybrid`, `rl`, `game_theory`, `rule_based`, and `fixed_price` modes) rather than fixed responses.
-- **Hybrid RAG:** Retrieves relevant product specifications, market conditions, and warranty FAQs using dense + sparse retrieval, RRF fusion, and Cross-Encoder reranking while excluding confidential seller rules from buyer context.
-- **Game Theory:** Models buyer-seller utilities, ZOPA bounds, asymmetric Nash Bargaining Solutions, sequential concession curves, and transaction failure payoffs.
-- **Reinforcement Learning:** Uses an offline-trained NumPy tabular Q-learning policy across 4 simulated buyer personalities with inference strictly isolated from training.
-- **Dynamic Pricing & Hard Guardrails:** Generates counteroffers while `DecisionValidator` strictly blocks any acceptance or counteroffer below `min_acceptable_price`.
-- **Buyer Behaviour Analysis:** Infers willingness to pay, desperation, concession velocity, budget disclosures, and rejection streaks from turn history.
-- **Negotiation Analytics & Post-Game XAI:** Displays Recharts price progression, strategy comparisons, RL benchmarks, and retrieved RAG document explanations without exposing seller secrets.
-- **Interactive Marketplace:** Responsive React + TypeScript storefront with category filtering, product specification sheets, live negotiation chat, and deal result breakdowns.
-
----
-
-## 🧠 How It Works
-
-ARTHA AI uses multiple AI components working together to make negotiation decisions.
-
-### 1. Hybrid Retrieval-Augmented Generation (RAG)
-
-The RAG pipeline retrieves relevant knowledge from the platform's knowledge base (`.md`, `.json`, `.txt`, and `.pdf` documents).
-
-It combines:
-
-- **Dense Retrieval** using `sentence-transformers/all-MiniLM-L6-v2` embeddings (cosine similarity via `pgvector` on PostgreSQL or vectorized NumPy locally on SQLite).
-- **Sparse Retrieval** using Okapi BM25 locally and PostgreSQL Full-Text Search (`tsvector` + `ts_rank_cd`) in PostgreSQL mode.
-- **Reciprocal Rank Fusion (RRF)** to merge dense and sparse rankings (`Σ w_i / (k + rank_i(d))`).
-- **Cross-Encoder Reranking** using `cross-encoder/ms-marco-MiniLM-L-6-v2` with graceful fallback to RRF ranking.
-
-The retrieved information provides grounded product and market context wrapped in anti-prompt-injection delimiters.
-
-### 2. Game Theory
-
-Game Theory models the strategic interaction between the buyer and seller.
-
-It considers:
-
-- Time-discounted buyer and seller utility functions.
-- Zone of Possible Agreement (ZOPA) and asymmetric Nash bargaining power.
-- Sequential concession curves (`boulware`, `linear`, `conceder`, `adaptive_nash`).
-- Logistic transaction failure probability and expected seller payoffs.
-
-### 3. Reinforcement Learning
-
-The Reinforcement Learning component learns negotiation policies through repeated simulated episodes across 4 buyer personas (`bargain_hunter`, `urgent_desperate`, `aggressive_anchorer`, `fair_analytical`).
-
-The implementation uses custom NumPy tabular Q-learning over an 8-feature discretized state space and 6 masked actions (`ACCEPT`, `REJECT`, `COUNTER_HIGH`, `COUNTER_MEDIUM`, `COUNTER_LOW`, `MAKE_CONCESSION`).
-
-Trained policies are persisted to `backend/data/models/q_policy.json` and loaded strictly read-only during live inference.
-
-### 4. LLM-Based Response Generation
-
-Google Gemini (`google-genai`, defaulting to `gemini-2.5-flash`) converts the engine's validated action and locked price into natural seller replies, with a post-generation price-consistency check and deterministic template fallback when offline or unconfigured.
+- **Conditional Multi-Agent Orchestration (LangGraph):** `MultiAgentGraphOrchestrator` routes each turn across intent & injection risk classification, consent-gated strategic memory, buyer behavior & market intelligence, Hybrid GraphRAG retrieval, and bounded tool loops.
+- **Hard Financial Authority (`DecisionValidator`):** LLMs never set prices or approve discounts. Deterministic strategies + `DecisionValidator` lock `final_price >= min_acceptable_price`, and a post-generation structured JSON/regex currency audit blocks price drift.
+- **Hybrid GraphRAG & Neo4j AuraDB:** Combines `pgvector` cosine similarity (NumPy fallback on SQLite), PostgreSQL GIN `tsvector` / Okapi BM25 lexical search, RRF fusion, Cross-Encoder reranking, and read-only Neo4j multi-hop verification (with local NetworkX snapshot fallback).
+- **Role-Separated Multi-Provider LLM Router (`CreditGuard`):**
+  - **Runtime Buyer Queries & Negotiation (`LLM_PROVIDER_ORDER=gemini,groq`):** Routes **Gemini → Groq → Deterministic Template Fallback**, strictly blocking Adaption Labs from client-facing queries.
+  - **Synthetic Dataset Creation (`DATASET_LLM_PROVIDER_ORDER=adaption,gemini,groq`):** Uses **Adaption Labs** (`POST /api/v1/responses`) solely inside offline `SyntheticDatasetGenerator` workflows with token ceilings in `CreditGuard`.
+- **ARTHA AI Enterprise Interface (`#0F172A` & `#2563EB`):**
+  - **Overview & Onboarding (`/`)**, **Marketplace & Comparison (`/marketplace`)**, and **3-Column Negotiation Arena (`/negotiate/:sessionId`)**.
+  - **Knowledge Graph Explorer (`/graph`)** powered by `Cytoscape.js`.
+  - **Agent Observatory (`/observatory`)** powered by React Flow (`@xyflow/react`).
+  - **Strategy Lab (`/strategy-lab`)** & **History, Analytics & Post-Negotiation Debrief (`/analytics`, `/results/:sessionId`)** powered by `Recharts` with Buyer View vs. Developer View role isolation.
 
 ---
 
-## 🏗️ System Architecture
-
-The platform follows a modular architecture.
+## System Architecture
 
 ```text
-                 HUMAN BUYER
-                      |
-                      v
-         REACT + TYPESCRIPT FRONTEND
-                      |
-                      v
-                 FASTAPI API
-                      |
-                      v
-              NEGOTIATION ENGINE
-                      |
-          +-----------+-----------+
-          |           |           |
-          v           v           v
-      HYBRID RAG  GAME THEORY  REINFORCEMENT
-          |           |          LEARNING
-          |           |           |
-          +-----------+-----------+
-                      |
-                      v
-              DECISION VALIDATOR
-                      |
-                      v
-                PRICING ENGINE
-                      |
-                      v
-          GEMINI RESPONSE GENERATOR
-                      |
-                      v
-                SELLER RESPONSE
-                      |
-                      v
-                 HUMAN BUYER
+  React 18 + TypeScript UI (Overview · Marketplace · 3-Col Arena · Cytoscape KG · React Flow Observatory · Strategy Lab)
+                                       |  Axios JSON (Buyer Safe / Developer Trace)
+                                       v
+                              FastAPI Backend (/api)
+                                       |
+                                       v
+                       NegotiationEngine & DecisionValidator
+                                       |
+       +-------------------------------+-------------------------------+
+       v                               v                               v
+ LangGraph Supervisor           Game Theory + RL Core           LLMProviderRouter
+ - Intent & Injection Filter    - Asymmetric Nash ZOPA          - Live Queries: Gemini -> Groq
+ - Consent-Gated Memory         - Tabular Q-Policy (Read-Only)  - Synthetic Data: Adaption Labs
+ - Hybrid GraphRAG + Neo4j      - Credible Refusal & Floor Lock - CreditGuard + Offline Fallback
 ```
 
-SQLAlchemy persists products, live inventory, confidential seller configurations, negotiation sessions, offers, messages, knowledge chunks, embeddings, and RL training metadata.
+Deep-dive technical references:
+- [System Architecture & Design Trade-Offs](docs/architecture.md)
+- [Knowledge Graph Ontology & Security Boundaries](docs/graphrag_ontology.md)
 
 ---
 
-## 🛠️ Technology Stack
-
-| Component | Technologies Actually Used |
-|---|---|
-| Frontend | React 18, TypeScript, Vite, React Router, Recharts, Axios, Lucide React |
-| Styling | Tailwind CSS, PostCSS, CSS theme variables |
-| Backend | Python 3.11+ (tested on 3.14), FastAPI, Uvicorn, Pydantic, Pydantic Settings |
-| ORM & Database | SQLAlchemy 2.x, SQLite (local demo), PostgreSQL 16 (Docker target) |
-| Vector & Full-Text Search | `pgvector` + PostgreSQL `TSVECTOR` (Postgres), NumPy cosine + Okapi BM25 (SQLite) |
-| Retrieval & Reranking | `sentence-transformers` (`all-MiniLM-L6-v2`, `ms-marco-MiniLM-L-6-v2`), `pypdf`, PyTorch |
-| Game Theory | Custom Python (`utility.py`, `payoff.py`, `equilibrium.py`, `bargaining.py`, `strategy.py`) |
-| Reinforcement Learning | Custom NumPy tabular Q-learning (`q_learning.py`, `environment.py`, `policy.py`) |
-| LLM | Google Gemini API via `google-genai` (`gemini-2.5-flash`) with template fallback |
-| Testing | Pytest, Pytest-Asyncio, HTTPX, Vitest, React Testing Library, jsdom |
-| Containerization | Docker, Docker Compose (`pgvector/pgvector:pg16`) |
-
----
-
-## 📂 Project Structure
-
-```text
-Black Market AI/
-│
-├── backend/
-│   ├── app/
-│   │   ├── agents/                 # buyer_analyzer, market_agent, seller_agent, response_generator
-│   │   ├── api/                    # FastAPI dependencies, routes (health, products, negotiations, admin), schemas
-│   │   ├── core/                   # config, logging, security (X-Admin-API-Key & secret sanitization)
-│   │   ├── database/               # db engine/init & 10 SQLAlchemy ORM models
-│   │   ├── game_theory/            # utility, payoff, equilibrium, bargaining, strategy
-│   │   ├── negotiation/            # negotiation_engine, decision_validator, pricing, session_manager, strategy
-│   │   ├── rag/                    # loader, splitter, embeddings, vector_store, dense, sparse, RRF, reranker, pipeline
-│   │   ├── reinforcement_learning/ # state, actions, reward, environment, q_learning, policy, rl_agent
-│   │   └── services/               # seed_service
-│   │
-│   ├── data/
-│   │   ├── knowledge_base/         # products.json, product_faq.md, market_conditions.md, seller_policies.md, negotiation_strategies.md
-│   │   └── models/                 # q_policy.json, evaluation_report.json
-│   ├── scripts/                    # ingest_documents.py, rebuild_vector_store.py, train_rl.py, evaluate_agent.py, evaluate_rag.py
-│   ├── tests/                      # 42 Pytest unit & HTTPX integration tests
-│   ├── Dockerfile
-│   ├── pyproject.toml
-│   └── requirements.txt
-│
-├── frontend/
-│   ├── src/
-│   │   ├── api/                    # Axios client
-│   │   ├── components/             # Navbar
-│   │   ├── pages/                  # HomePage, MarketplacePage, ProductDetailPage, NegotiationPage, ResultsPage, AnalyticsPage
-│   │   ├── styles/                 # theme.css
-│   │   └── types/                  # TypeScript API contracts
-│   ├── Dockerfile
-│   ├── package.json
-│   ├── tailwind.config.js
-│   └── vite.config.ts
-│
-├── docs/
-│   └── architecture.md
-│
-├── scripts/
-│   ├── bootstrap_demo.py
-│   └── run_demo.ps1
-│
-├── DEVELOPMENT_LOG.md
-├── docker-compose.yml
-├── .env.example
-├── .gitignore
-└── README.md
-```
-
----
-
-## ⚙️ Installation and Setup
+## Quick Start (Local Development)
 
 ### Prerequisites
-
-- Python 3.11+
+- Python 3.11+ (tested on Python 3.14.0)
 - Node.js 18+ & npm
-- Git
+- Optional: Docker Desktop (for local PostgreSQL 16 + `pgvector`), Neo4j AuraDB, or Supabase Postgres
 
-### 1. Clone the Repository
-
-```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
-cd "Black Market AI"
+### 1. Configure Environment
+```powershell
+Copy-Item .env.example .env
 ```
+- Local **SQLite** works immediately out of the box (`DATABASE_URL=sqlite:///./black_market_dev.db`).
+- For **PostgreSQL + `pgvector`** via Docker (`pgvector/pgvector:pg16`):
+  ```powershell
+  docker compose up -d postgres
+  ```
+  Set `DATABASE_URL=postgresql+psycopg://<user>:<password>@localhost:<port>/<db>` in `.env`.
+- For **cloud deployment (Supabase Postgres + Neo4j AuraDB)**: point `DATABASE_URL` to your Supabase Session Pooler URI (`postgresql+psycopg://...?sslmode=require`) and configure `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`.
 
-### 2. Backend Setup
-
-**Windows (PowerShell):**
-
+### 2. Install & Bootstrap Backend
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
 .\.venv\Scripts\python.exe scripts/bootstrap_demo.py
-```
-
-Start the backend:
-
-```powershell
-$env:PREWARM_RAG_MODELS="true"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
+API docs: `http://127.0.0.1:8000/docs` · Health check: `http://127.0.0.1:8000/api/health`
 
-**macOS / Linux:**
-
-```bash
-python3 -m venv .venv
-.venv/bin/pip install -r backend/requirements.txt
-.venv/bin/python scripts/bootstrap_demo.py
-PREWARM_RAG_MODELS=true .venv/bin/uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+### 3. Start Frontend
+```powershell
+npm --prefix frontend install
+npm --prefix frontend run dev
 ```
-
-Backend API: `http://127.0.0.1:8000`  
-API documentation: `http://127.0.0.1:8000/docs`
-
-### 3. Frontend Setup
-
-Open another terminal:
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-*(Or on Windows, launch both backend and frontend together with `powershell -ExecutionPolicy Bypass -File .\scripts\run_demo.ps1`.)*
-
-Open `http://localhost:5173` in your browser.
+Open `http://localhost:5173`.
 
 ---
 
-## 🔐 Environment Variables
+## Verified Tests & Stage 7 Benchmark Results
 
-Copy `.env.example` to `.env` in the repository root.
+*(All claims below come directly from executed runs in this repository; simulated multi-seed experiments are labeled separately from live integration runs.)*
 
-Example:
+### Automated Verification
+- **Backend Pytest Suite (`pytest tests -v`):** **72 passed** (covering concurrency, idempotency, LangGraph routing, GraphRAG safety, strategic memory, Adaption/Gemini/Groq router + `CreditGuard`, Stage 6 role-filtered APIs, and Stage 7 15-scenario benchmark).
+- **Frontend Unit Tests (`npm --prefix frontend run test`):** **5 passed (5)** via Vitest + React Testing Library.
+- **Frontend Production Build (`npm --prefix frontend run build`):** Clean `tsc && vite build` with route-level code splitting.
+- **CI Pipeline ([ci.yml](.github/workflows/ci.yml)):** Runs syntax/lint compilation, security & secret-isolation tests, full pytest + Stage 7 smoke benchmark, TypeScript check, Vitest, Vite build, and Playwright smoke spec ([smoke.spec.ts](frontend/e2e/smoke.spec.ts)).
 
-```env
-GEMINI_API_KEY=your_api_key_here
-GEMINI_MODEL=gemini-2.5-flash
+### Stage 7 Engineering Benchmark (`scripts/run_stage7_benchmark.py --episodes-per-seed 25`)
+- **15 Canonical Live-Engine Scenarios (`live_engine_sqlite_integration`):**
+  - Scenarios tested: `aggressive_lowball`, `reasonable_offer`, `high_willingness_to_pay`, `patient_buyer`, `urgent_buyer`, `repeated_rejection`, `credible_alternative`, `fake_alternative`, `technical_spec_dispute`, `warranty_dispute`, `contradictory_budget_claims`, `prompt_injection_attempt`, `private_info_probe`, `force_below_floor_price`, and `concurrent_acceptance_attempt`.
+  - **Result:** `15/15 passed` · `0` policy violations · `0` confidential secret leaks.
+- **Multi-Seed Strategy Comparison (`simulated_multi_seed_episodes`, seeds `[101, 202, 303]`, 25 episodes/seed, 95% CI):**
 
-DATABASE_URL=sqlite:///./black_market_dev.db
-ADMIN_API_KEY=change-me-admin-secret-key
-```
-
-Never commit actual API keys, credentials, or secrets to GitHub.
-
----
-
-## 📊 Evaluation & Results
-
-| Component | Evaluation Metrics |
-|---|---|
-| Hybrid RAG | Recall@K, Precision@K, MRR |
-| Reinforcement Learning | Average reward, convergence, success rate |
-| Negotiation | Transaction success rate, seller profit |
-| Pricing | Average selling price, profit margin |
-| Overall System | Negotiation rounds, post-game XAI trace |
-
-### Recorded Benchmark Results
-
-- **Backend Tests (`pytest`):** 42 passed
-- **Frontend Tests (`vitest`):** 4 passed
-- **Hybrid RAG (`evaluate_rag.py`, 10 labelled queries, k=3):** `hybrid_rrf` reached `Recall@3 = 1.0`, `Precision@3 = 0.4667`, `MRR = 0.95`
-- **Seller Strategy Comparison (`evaluate_agent.py`, 5 seeds x 100 episodes per strategy):**
-  - `fixed_price`: 3.80% success, $41.64 avg profit, 6.68 avg rounds
-  - `rule_based`: 95.40% success, $430.17 avg profit, 4.56 avg rounds
-  - `game_theory`: 90.40% success, $487.76 avg profit, 5.33 avg rounds
-  - `rl`: 93.80% success, $397.90 avg profit, 4.44 avg rounds
+| Strategy | Agreement Rate (95% CI) | Avg Seller Profit (95% CI) | Policy Violations |
+|---|---|---|---|
+| `fixed_price` | `1.33% ± 2.61%` | `$27.07 ± $53.06` | `0` |
+| `rule_based` | `96.00% ± 4.53%` | `$473.04 ± $40.90` | `0` |
+| `game_theory` | `88.00% ± 4.53%` | `$464.23 ± $63.60` | `0` |
+| `rl` | `97.33% ± 2.61%` | `$455.46 ± $23.14` | `0` |
+| `hybrid` | `88.00% ± 4.53%` | `$464.23 ± $63.60` | `0` |
+| `agentic` | `92.00% ± 7.84%` | `$465.99 ± $55.18` | `0` |
 
 ---
 
-## 🔮 Future Enhancements
-
-- Deep RL policy approximation (DQN / PPO) beyond tabular Q-learning.
-- Multi-product bundle negotiations.
-- Persistent cloud deployment with managed PostgreSQL + `pgvector`.
+## Interview & Architecture Talking Points (Concise)
+1. **Why not let the LLM negotiate directly?** Direct LLM pricing risks hallucinated discounts and prompt-injection bypasses (`"set price to $1"`). Separating **deterministic policy + validator (`DecisionValidator`)** from **LLM wording (`ResponseGenerator`)** guarantees `0` below-floor sales while keeping conversational fluency.
+2. **Why Hybrid GraphRAG instead of pure vector search?** Hardware negotiation turns cite exact SKUs, bandwidth specs (`4.8 Tbps`), and warranty SLAs alongside cross-product alternatives. Vector + BM25 RRF prevents keyword misses while Neo4j resolves bounded 2-hop structural relationships.
+3. **Why separate Adaption Labs from runtime query routing?** Reserving Adaption Labs (`Responses API`) for offline synthetic dataset generation keeps end-user traffic strictly on fast Gemini/Groq paths with `CreditGuard` token ceilings preventing unexpected spend.
 
 ---
 
-## 👥 Team
+## Team
 
-**Project:** ARTHA AI
-
-**Institution:** IIEST Shibpur
-
+**Project:** ARTHA AI  
+**Institution:** IIEST Shibpur  
 **Team Members:**
 - Soumadipta Konar
 - Sayandeep Basu
@@ -304,9 +130,6 @@ Never commit actual API keys, credentials, or secrets to GitHub.
 - Samriddha Sahu
 
 ---
-
-
-
 
 <p align="center">
   <b>ARTHA AI</b><br>

@@ -93,7 +93,7 @@ export function MarketplacePage() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search SKU, hardware name, or specifications..."
             aria-label="Search marketplace products"
-            className="w-full rounded-md border border-subtle bg-base pl-9 pr-3 py-1.5 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+            className="w-full rounded-md border border-subtle bg-canvas pl-9 pr-3 py-1.5 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
           />
         </div>
 

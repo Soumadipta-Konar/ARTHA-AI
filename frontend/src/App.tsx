@@ -42,7 +42,7 @@ export function AppContent() {
 
   return (
     <RoleProvider>
-      <div className="min-h-screen bg-base text-ink flex flex-col">
+      <div className="min-h-screen bg-canvas text-ink flex flex-col">
         <Navbar health={health} />
         <main className="flex-1">
           <Suspense fallback={<PageLoader />}>

@@ -168,7 +168,7 @@ export function StrategyLabPage() {
                 max={40}
                 value={episodesPerSeed}
                 onChange={(e) => setEpisodesPerSeed(Math.max(4, Math.min(40, Number(e.target.value) || 8)))}
-                className="w-full rounded-md border border-subtle bg-base px-2.5 py-1.5 font-numeric text-ink"
+                className="w-full rounded-md border border-subtle bg-canvas px-2.5 py-1.5 font-numeric text-ink"
               />
             </div>
             <div>
@@ -182,7 +182,7 @@ export function StrategyLabPage() {
                 max={12}
                 value={maxRounds}
                 onChange={(e) => setMaxRounds(Math.max(4, Math.min(12, Number(e.target.value) || 8)))}
-                className="w-full rounded-md border border-subtle bg-base px-2.5 py-1.5 font-numeric text-ink"
+                className="w-full rounded-md border border-subtle bg-canvas px-2.5 py-1.5 font-numeric text-ink"
               />
             </div>
           </div>

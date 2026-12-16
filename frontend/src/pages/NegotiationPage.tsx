@@ -404,7 +404,7 @@ export function NegotiationPage() {
               )}
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-base">
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-canvas">
               {messages.map((msg, idx) => {
                 const isBuyer = msg.sender === "buyer";
                 return (
@@ -536,7 +536,7 @@ export function NegotiationPage() {
                   disabled={isClosed || sending}
                   placeholder="Offer USD (optional)"
                   aria-label="Numerical offer in USD"
-                  className="sm:w-40 rounded-md border border-subtle bg-base px-3 py-2 font-numeric text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none disabled:opacity-50"
+                  className="sm:w-40 rounded-md border border-subtle bg-canvas px-3 py-2 font-numeric text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none disabled:opacity-50"
                 />
                 <input
                   type="text"
@@ -549,7 +549,7 @@ export function NegotiationPage() {
                       : "Write your negotiation move or technical question..."
                   }
                   aria-label="Buyer message"
-                  className="flex-1 rounded-md border border-subtle bg-base px-3 py-2 text-xs sm:text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none disabled:opacity-50"
+                  className="flex-1 rounded-md border border-subtle bg-canvas px-3 py-2 text-xs sm:text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none disabled:opacity-50"
                 />
                 <button
                   type="submit"

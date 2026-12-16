@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Background,
   Controls,
-  MiniMap,
   ReactFlow,
   type Edge,
   type Node,
@@ -23,14 +22,14 @@ import type {
 } from "../types/api";
 
 const NODE_POSITIONS: Record<string, { x: number; y: number }> = {
-  start: { x: 20, y: 140 },
-  session_memory_loader: { x: 170, y: 140 },
-  intent_risk_classifier: { x: 350, y: 140 },
-  supervisor: { x: 540, y: 140 },
-  execute_planned_tools: { x: 540, y: 20 },
-  evidence_sufficiency: { x: 740, y: 20 },
-  strategy_evaluation: { x: 740, y: 140 },
-  finalize: { x: 940, y: 140 },
+  start: { x: 20, y: 150 },
+  session_memory_loader: { x: 200, y: 150 },
+  intent_risk_classifier: { x: 390, y: 150 },
+  supervisor: { x: 590, y: 150 },
+  execute_planned_tools: { x: 590, y: 20 },
+  evidence_sufficiency: { x: 800, y: 20 },
+  strategy_evaluation: { x: 800, y: 150 },
+  finalize: { x: 1010, y: 150 },
 };
 
 export function ObservatoryPage() {
@@ -145,12 +144,18 @@ export function ObservatoryPage() {
           </span>
           <span className="text-muted">Blue animated edges indicate conditional branches</span>
         </div>
-        <div className="h-[340px] w-full bg-surface">
+        <div className="h-[340px] w-full bg-canvas">
           {!loading && flowNodes.length > 0 && (
-            <ReactFlow nodes={flowNodes} edges={flowEdges} fitView proOptions={{ hideAttribution: true }}>
-              <Background color="#E2E8F0" gap={18} />
+            <ReactFlow
+              nodes={flowNodes}
+              edges={flowEdges}
+              style={{ backgroundColor: "#F8FAFC" }}
+              fitView
+              fitViewOptions={{ padding: 0.18 }}
+              proOptions={{ hideAttribution: true }}
+            >
+              <Background color="#CBD5E1" gap={20} />
               <Controls showInteractive={false} />
-              <MiniMap nodeColor="#2563EB" maskColor="rgba(248, 250, 252, 0.7)" />
             </ReactFlow>
           )}
         </div>

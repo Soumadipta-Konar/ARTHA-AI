@@ -8,7 +8,7 @@ export default {
         mono: ["Geist Mono", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
       },
       colors: {
-        base: "var(--bg-base)",
+        canvas: "var(--bg-base)",
         surface: "var(--bg-surface)",
         elevated: "var(--bg-elevated)",
         subtle: "var(--border-subtle)",

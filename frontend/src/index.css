@@ -15,3 +15,11 @@ body {
   font-family: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
   font-variant-numeric: tabular-nums;
 }
+
+.react-flow {
+  --xy-background-color-default: #f8fafc;
+  --xy-controls-button-background-color-default: #ffffff;
+  --xy-controls-button-color-default: #0f172a;
+  --xy-controls-button-border-color-default: #e2e8f0;
+  background-color: #f8fafc !important;
+}

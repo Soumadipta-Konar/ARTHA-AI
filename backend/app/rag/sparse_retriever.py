@@ -58,19 +58,34 @@ class SparseRetriever:
         top_k: int,
         filters: Optional[RetrievalFilters],
     ) -> List[RetrievedChunk]:
-        ts_query = func.websearch_to_tsquery("english", query)
-        simple_query = func.plainto_tsquery("simple", query)
-        fts_rank = func.ts_rank_cd(DocumentChunk.search_vector, ts_query, 32)
-        exact_rank = func.ts_rank_cd(func.to_tsvector("simple", DocumentChunk.content), simple_query, 32)
+        # Build a safe OR tsquery from alphanumeric tokens so hyphenated SKUs
+        # (e.g., CYB-NEURO-X9) are never treated as negation operators.
+        safe_terms = []
+        seen_terms = set()
+        for tok in tokenize_lexical(query):
+            for part in re.findall(r"[a-z0-9]+", tok):
+                if len(part) >= 2 and part not in seen_terms:
+                    seen_terms.add(part)
+                    safe_terms.append(part)
+        if not safe_terms:
+            return []
+
+        or_query_str = " | ".join(safe_terms[:24])
+        ts_query = func.to_tsquery("english", or_query_str)
+        simple_query = func.to_tsquery("simple", or_query_str)
+        fts_vec = func.coalesce(
+            DocumentChunk.search_vector,
+            func.to_tsvector("english", DocumentChunk.content),
+        )
+        simple_vec = func.to_tsvector("simple", DocumentChunk.content)
+        fts_rank = func.ts_rank_cd(fts_vec, ts_query, 32)
+        exact_rank = func.ts_rank_cd(simple_vec, simple_query, 32)
         combined_rank = fts_rank + (1.5 * exact_rank)
 
         stmt = (
             select(DocumentChunk, KnowledgeDocument, combined_rank.label("bm25_score"))
             .join(KnowledgeDocument, KnowledgeDocument.id == DocumentChunk.document_id)
-            .where(
-                DocumentChunk.search_vector.op("@@")(ts_query)
-                | func.to_tsvector("simple", DocumentChunk.content).op("@@")(simple_query)
-            )
+            .where(fts_vec.op("@@")(ts_query) | simple_vec.op("@@")(simple_query))
             .order_by(combined_rank.desc())
             .limit(max(top_k * 4, 40))
         )

@@ -27,6 +27,10 @@ def test_settings_defaults_and_properties() -> None:
     assert pg_settings.is_postgres is True
     assert pg_settings.is_sqlite is False
     assert pg_settings.cors_origins_list == ["http://localhost:5173", "http://127.0.0.1:5173"]
+    assert Settings(CORS_ORIGINS="https://artha-ai-neon.vercel.app/, http://localhost:5173/").cors_origins_list == [
+        "https://artha-ai-neon.vercel.app",
+        "http://localhost:5173",
+    ]
 
     # Ensure Docker/Render relative data paths resolve cleanly to existing backend assets
     from pathlib import Path

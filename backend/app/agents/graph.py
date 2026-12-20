@@ -30,6 +30,7 @@ from app.agents.schemas import (
 )
 from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.rag.rag_pipeline import RAGPipeline, RetrievalOutput
 from app.core.security import sanitize_seller_secrets
 from app.game_theory.strategy import GameTheoryStrategy
 from app.negotiation.pricing import compute_counter_price
@@ -42,7 +43,6 @@ from app.negotiation.strategy import (
 )
 from app.rag.dense_retriever import RetrievalFilters
 from app.rag.graph_rag import HybridGraphRAGRetriever
-from app.rag.rag_pipeline import RAGPipeline
 from app.reinforcement_learning.rl_agent import RLNegotiationAgent
 from app.reinforcement_learning.state import NegotiationStateObservation
 
@@ -590,21 +590,26 @@ class NegotiationMultiAgentGraph:
                     if broaden
                     else RetrievalFilters(product_id=rag_inp.product_sku, include_confidential=False)
                 )
-                if self.graph_rag is not None:
-                    retrieval = self.graph_rag.retrieve(
-                        ctx.db,
-                        query=rag_inp.query,
-                        top_k=rag_inp.top_k,
-                        filters=filters,
-                    )
-                else:
-                    assert self.rag_pipeline is not None
-                    retrieval = self.rag_pipeline.retrieve(
-                        ctx.db,
-                        query=rag_inp.query,
-                        top_k=rag_inp.top_k,
-                        filters=filters,
-                    )
+                try:
+                    if self.graph_rag is not None:
+                        retrieval = self.graph_rag.retrieve(
+                            ctx.db,
+                            query=rag_inp.query,
+                            top_k=rag_inp.top_k,
+                            filters=filters,
+                        )
+                    else:
+                        assert self.rag_pipeline is not None
+                        retrieval = self.rag_pipeline.retrieve(
+                            ctx.db,
+                            query=rag_inp.query,
+                            top_k=rag_inp.top_k,
+                            filters=filters,
+                        )
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Evidence retrieval failed (%s); continuing without RAG chunks.", exc)
+                    retrieval = RetrievalOutput(chunks=[], low_confidence=True)
+                    caps.append("rag_error")
                 refs = [
                     {
                         "chunk_id": chunk.chunk_id,

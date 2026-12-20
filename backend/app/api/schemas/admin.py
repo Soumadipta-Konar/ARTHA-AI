@@ -1,8 +1,8 @@
 """Pydantic schemas for administrative endpoints."""
 
-from typing import Optional
+from typing import Dict, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class RagIngestRequest(BaseModel):
@@ -32,3 +32,15 @@ class GraphIngestResponse(BaseModel):
     rejected_candidates_count: int
     neo4j_synced: bool
     neo4j_sync_details: dict = {}
+
+
+class RestockRequest(BaseModel):
+    """Optional minimum inventory target per SKU."""
+
+    min_quantity: Optional[int] = Field(default=None, ge=1, le=1000)
+
+
+class RestockResponse(BaseModel):
+    """Updated SKU inventory quantities."""
+
+    inventory: Dict[str, int]

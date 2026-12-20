@@ -22,7 +22,7 @@ PRIVATE_CATALOG_PARAMS: Dict[str, Dict[str, Any]] = {
         "cost_ratio": 0.68,
         "min_margin_ratio": 0.84,
         "target_ratio": 1.05,
-        "quantity_available": 4,
+        "quantity_available": 25,
         "market_demand_index": 0.78,
         "competition_index": 0.40,
         "max_concession_per_turn": 0.22,
@@ -34,7 +34,7 @@ PRIVATE_CATALOG_PARAMS: Dict[str, Dict[str, Any]] = {
         "cost_ratio": 0.65,
         "min_margin_ratio": 0.82,
         "target_ratio": 1.06,
-        "quantity_available": 2,
+        "quantity_available": 15,
         "market_demand_index": 0.88,
         "competition_index": 0.30,
         "max_concession_per_turn": 0.20,
@@ -46,7 +46,7 @@ PRIVATE_CATALOG_PARAMS: Dict[str, Dict[str, Any]] = {
         "cost_ratio": 0.70,
         "min_margin_ratio": 0.85,
         "target_ratio": 1.02,
-        "quantity_available": 7,
+        "quantity_available": 30,
         "market_demand_index": 0.62,
         "competition_index": 0.55,
         "max_concession_per_turn": 0.25,
@@ -58,7 +58,7 @@ PRIVATE_CATALOG_PARAMS: Dict[str, Dict[str, Any]] = {
         "cost_ratio": 0.66,
         "min_margin_ratio": 0.83,
         "target_ratio": 1.03,
-        "quantity_available": 9,
+        "quantity_available": 40,
         "market_demand_index": 0.55,
         "competition_index": 0.65,
         "max_concession_per_turn": 0.28,
@@ -70,7 +70,7 @@ PRIVATE_CATALOG_PARAMS: Dict[str, Dict[str, Any]] = {
         "cost_ratio": 0.67,
         "min_margin_ratio": 0.84,
         "target_ratio": 1.04,
-        "quantity_available": 3,
+        "quantity_available": 20,
         "market_demand_index": 0.80,
         "competition_index": 0.35,
         "max_concession_per_turn": 0.22,
@@ -82,7 +82,7 @@ PRIVATE_CATALOG_PARAMS: Dict[str, Dict[str, Any]] = {
         "cost_ratio": 0.69,
         "min_margin_ratio": 0.85,
         "target_ratio": 1.05,
-        "quantity_available": 5,
+        "quantity_available": 25,
         "market_demand_index": 0.72,
         "competition_index": 0.45,
         "max_concession_per_turn": 0.24,
@@ -169,3 +169,20 @@ def seed_database(db: Session, products_path: Optional[Path] = None) -> int:
     db.commit()
     logger.info("Seeded %d new products into database", created_count)
     return created_count
+
+
+def restock_catalog(db: Session, *, min_quantity: Optional[int] = None) -> Dict[str, int]:
+    """Ensure every catalog product has at least its target (or `min_quantity`) stock."""
+    updated: Dict[str, int] = {}
+    products = list(db.scalars(select(Product)).all())
+    for prod in products:
+        if prod.inventory is None:
+            continue
+        default_qty = int(PRIVATE_CATALOG_PARAMS.get(prod.sku, {}).get("quantity_available", 20))
+        target_qty = max(default_qty, int(min_quantity)) if min_quantity is not None else default_qty
+        if int(prod.inventory.quantity_available) < target_qty:
+            prod.inventory.quantity_available = target_qty
+        updated[prod.sku] = int(prod.inventory.quantity_available)
+    db.commit()
+    logger.info("Restocked catalog inventory for %d products", len(updated))
+    return updated

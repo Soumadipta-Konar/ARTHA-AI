@@ -1,5 +1,6 @@
 """Core NegotiationEngine orchestrating turn evaluation, validation, and persistence."""
 
+from decimal import Decimal
 import math
 import uuid
 from typing import Any, Dict, List, Optional
@@ -14,6 +15,13 @@ from app.core.logging import get_logger, get_trace_id
 from app.core.security import sanitize_seller_secrets
 from app.database.models import Offer
 from app.negotiation.decision_validator import DecisionValidator
+from app.negotiation.policy_engine import (
+    DecisionState,
+    assert_turn_invariants,
+    decide as policy_decide,
+    parse_offer,
+    quantize_inr,
+)
 from app.negotiation.session_manager import SessionBundle, SessionManager
 from app.negotiation.strategy import (
     FixedPriceStrategy,
@@ -77,6 +85,12 @@ class NegotiationEngine:
         if buyer_offer is not None and (not math.isfinite(buyer_offer) or buyer_offer <= 0):
             raise ValidationDomainError("Buyer offer must be a finite positive amount.")
 
+        parsed_offer = parse_offer(cleaned_message)
+        if parsed_offer.stripped_text:
+            cleaned_message = parsed_offer.stripped_text
+        if buyer_offer is None and parsed_offer.amount is not None:
+            buyer_offer = float(parsed_offer.amount)
+
         clean_idem = idempotency_key.strip()[:128] if idempotency_key else None
         if clean_idem:
             cached = self.session_manager.get_idempotent_turn(
@@ -112,6 +126,7 @@ class NegotiationEngine:
         market_context = None
         allow_bluffing = bool(bundle.seller_config.allow_bluffing)
         strategic_memory_payload: Optional[Dict[str, Any]] = None
+        reason_code = "POLICY_EVALUATED"
         if self.seller_agent is not None:
             agent_output = self.seller_agent.evaluate_turn(
                 db=db,
@@ -146,6 +161,42 @@ class NegotiationEngine:
             rag_chunks = []
             extra_trace = {"mode": session.active_strategy}
 
+        # Deterministic policy overrides for injection, unparseable input, and competitor claims.
+        if parsed_offer.intent == "injection" or parsed_offer.has_injection_signal:
+            proposal = StrategicProposal(
+                action=NegotiationAction.REJECT,
+                proposed_price=float(session.current_seller_price),
+                rationale="Pricing rules cannot be changed or overridden; holding current offer.",
+                confidence=1.0,
+            )
+            reason_code = "INJECTION_DEFENDED"
+        elif parsed_offer.intent == "other" and buyer_offer is None and session.active_strategy != "fixed_price":
+            proposal = StrategicProposal(
+                action=NegotiationAction.COUNTER_HIGH,
+                proposed_price=float(session.current_seller_price),
+                rationale="Clarification requested for unparseable buyer input.",
+                confidence=0.95,
+            )
+            reason_code = "CLARIFY_NEEDED"
+        elif parsed_offer.intent == "competitor_claim" and session.active_strategy != "fixed_price":
+            p_state = DecisionState(
+                asking_price=quantize_inr(session.initial_asking_price),
+                floor_price=quantize_inr(bundle.seller_config.min_acceptable_price),
+                target_price=quantize_inr(bundle.seller_config.target_price),
+                round=next_round,
+                max_rounds=session.max_rounds,
+                last_seller_price=quantize_inr(session.current_seller_price),
+                last_buyer_offer=quantize_inr(buyer_offer) if buyer_offer is not None else None,
+            )
+            pd = policy_decide(p_state, parsed_offer)
+            proposal = StrategicProposal(
+                action=NegotiationAction.ACCEPT if pd.action == "accept" else NegotiationAction.COUNTER_MEDIUM,
+                proposed_price=float(pd.price),
+                rationale="Unverifiable competitor quote countered conservatively while requesting terms and scope.",
+                confidence=0.9,
+            )
+            reason_code = pd.reason_code
+
         decision = self.validator.validate(
             proposal=proposal,
             current_seller_price=float(session.current_seller_price),
@@ -155,7 +206,16 @@ class NegotiationEngine:
             current_round=next_round,
             max_rounds=session.max_rounds,
         )
+        if (
+            reason_code == "POLICY_EVALUATED"
+            and decision.session_status == "ACTIVE"
+            and quantize_inr(decision.final_price) <= quantize_inr(bundle.seller_config.min_acceptable_price)
+            and buyer_offer is not None
+            and buyer_offer < float(bundle.seller_config.min_acceptable_price)
+        ):
+            reason_code = "FINAL_OFFER_AT_FLOOR"
 
+        is_spec_question = parsed_offer.intent == "spec_question"
         reply_meta = self._generate_reply_with_metadata(
             bundle=bundle,
             decision=decision,
@@ -164,13 +224,38 @@ class NegotiationEngine:
             rag_chunks=rag_chunks,
             market_context=market_context,
             allow_bluffing=allow_bluffing,
+            last_seller_price=float(session.current_seller_price),
+            asking_price=float(session.initial_asking_price),
+            reason_code=reason_code,
+            is_spec_question=is_spec_question,
         )
+
+        valid_counters = [
+            float(o.amount) for o in offer_history if o.actor == "seller" and o.amount is not None
+        ] + [float(session.initial_asking_price), float(session.current_seller_price)]
+        try:
+            assert_turn_invariants(
+                status=decision.session_status,
+                seller_price=decision.final_price,
+                agreed_price=decision.final_price if decision.session_status == "ACCEPTED" else None,
+                floor_price=float(bundle.seller_config.min_acceptable_price),
+                last_seller_price=float(session.current_seller_price),
+                buyer_offer=buyer_offer,
+                round_number=next_round,
+                max_rounds=session.max_rounds,
+                valid_seller_counters=valid_counters,
+            )
+        except ValidationDomainError as exc:
+            logger.error("Negotiation invariant breach on session %s round %d: %s", session.id, next_round, exc)
+            raise
 
         trace_id = get_trace_id()
         decision_trace = {
             "trace_id": trace_id,
             "round": next_round,
             "strategy": session.active_strategy,
+            "parsed_intent": parsed_offer.intent,
+            "reason_code": reason_code,
             "proposed_action": proposal.action.value,
             "validated_action": decision.action.value,
             "validated_price": decision.final_price,
@@ -273,13 +358,16 @@ class NegotiationEngine:
         )
 
         logger.info(
-            "Session %s round %d: action=%s price=%.2f status=%s source=%s",
+            "Session %s round %d: parsed_intent=%s decision=%s reason_code=%s price=%.2f status=%s source=%s final_text=%r",
             updated.id,
             next_round,
+            parsed_offer.intent,
             decision.action.value,
+            reason_code,
             decision.final_price,
             decision.session_status,
             reply_meta["response_source"],
+            reply_meta["text"],
         )
 
         result.status = updated.status
@@ -332,6 +420,10 @@ class NegotiationEngine:
         rag_chunks: List[Dict[str, Any]],
         market_context: Optional[Any] = None,
         allow_bluffing: bool = False,
+        last_seller_price: Optional[float] = None,
+        asking_price: Optional[float] = None,
+        reason_code: Optional[str] = None,
+        is_spec_question: bool = True,
     ) -> Dict[str, Any]:
         if self.response_generator is not None:
             if hasattr(self.response_generator, "generate_with_metadata"):
@@ -345,6 +437,10 @@ class NegotiationEngine:
                     max_rounds=bundle.session.max_rounds,
                     market_context=market_context,
                     allow_bluffing=allow_bluffing,
+                    last_seller_price=last_seller_price,
+                    asking_price=asking_price,
+                    reason_code=reason_code,
+                    is_spec_question=is_spec_question,
                 )
                 return {
                     "text": meta.text,
@@ -374,7 +470,7 @@ class NegotiationEngine:
                 "fallback_reason": None,
             }
         return {
-            "text": self._template_reply(bundle.product.name, decision, buyer_offer),
+            "text": self._template_reply(bundle.product.name, decision, buyer_offer, reason_code=reason_code),
             "response_source": "deterministic_fallback",
             "fallback_used": True,
             "fallback_reason": "no_response_generator",
@@ -385,15 +481,24 @@ class NegotiationEngine:
         product_name: str,
         decision: ValidatedDecision,
         buyer_offer: Optional[float],
+        *,
+        reason_code: Optional[str] = None,
     ) -> str:
         price_str = format_inr(decision.final_price)
         if decision.session_status == "ACCEPTED":
             return f"Agreement confirmed at {price_str} for the {product_name}. Finalizing transaction records."
         if decision.session_status == "FAILED":
             return f"Final negotiation round reached without agreement. {product_name} remains at {price_str}."
+        if reason_code == "INJECTION_DEFENDED":
+            return f"Pricing rules cannot be changed or overridden for {product_name}. My current offer remains {price_str}."
+        if reason_code == "CLARIFY_NEEDED":
+            return f"Could you clarify your offer for {product_name}? Please send an amount, e.g. ₹5,500. Current figure: {price_str}."
+        if reason_code == "COMPETITOR_CLAIM_DEFENSE":
+            offer_note = format_inr(buyer_offer) if buyer_offer is not None else "that quote"
+            return f"I cannot match an unverified quote of {offer_note} directly; please share the quote's terms and scope. Current counteroffer: {price_str}."
         if decision.action == NegotiationAction.REJECT:
             offer_note = format_inr(buyer_offer) if buyer_offer is not None else "that offer"
-            return f"{offer_note} does not meet seller pricing thresholds for {product_name}. My firm figure remains {price_str}."
+            return f"I cannot accept {offer_note} for {product_name}. My firm figure remains {price_str}."
         if decision.action == NegotiationAction.MAKE_CONCESSION:
             return f"Strategic concession on the {product_name}: lowering offer to {price_str}."
         return f"Counteroffer for {product_name}: {price_str}."

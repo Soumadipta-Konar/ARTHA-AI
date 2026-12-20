@@ -2,13 +2,15 @@
 
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from dataclasses import dataclass
+from decimal import Decimal
 import json
 import re
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Set
 
 from pydantic import BaseModel, Field, ValidationError
 
 from app.core.currency import AMOUNT_PATTERN, format_inr
+from app.negotiation.policy_engine import quantize_inr, sanitize_buyer_text
 from app.agents.market_agent import MarketContext
 from app.core.config import get_settings
 from app.core.logging import get_logger
@@ -73,6 +75,10 @@ class ResponseGenerator:
         max_rounds: int,
         market_context: Optional[MarketContext] = None,
         allow_bluffing: bool = False,
+        last_seller_price: Optional[float] = None,
+        asking_price: Optional[float] = None,
+        reason_code: Optional[str] = None,
+        is_spec_question: bool = True,
     ) -> str:
         """Produce a seller reply string strictly consistent with `decision`."""
         return self.generate_with_metadata(
@@ -85,6 +91,10 @@ class ResponseGenerator:
             max_rounds=max_rounds,
             market_context=market_context,
             allow_bluffing=allow_bluffing,
+            last_seller_price=last_seller_price,
+            asking_price=asking_price,
+            reason_code=reason_code,
+            is_spec_question=is_spec_question,
         ).text
 
     def generate_with_metadata(
@@ -99,14 +109,19 @@ class ResponseGenerator:
         max_rounds: int,
         market_context: Optional[MarketContext] = None,
         allow_bluffing: bool = False,
+        last_seller_price: Optional[float] = None,
+        asking_price: Optional[float] = None,
+        reason_code: Optional[str] = None,
+        is_spec_question: bool = True,
     ) -> GeneratedReply:
         """Produce a validated seller reply along with explicit source/fallback metadata."""
+        effective_chunks = rag_chunks if is_spec_question else []
         system_instruction, user_prompt = self._build_prompt(
             product=product,
             decision=decision,
             buyer_message=buyer_message,
             buyer_offer=buyer_offer,
-            rag_chunks=rag_chunks,
+            rag_chunks=effective_chunks,
             round_number=round_number,
             max_rounds=max_rounds,
             market_context=market_context,
@@ -135,6 +150,8 @@ class ResponseGenerator:
                     raw_reply=raw_reply,
                     decision=decision,
                     buyer_offer=buyer_offer,
+                    last_seller_price=last_seller_price,
+                    asking_price=asking_price,
                 )
                 if validated is not None:
                     return GeneratedReply(
@@ -165,9 +182,10 @@ class ResponseGenerator:
             product=product,
             decision=decision,
             buyer_offer=buyer_offer,
-            rag_chunks=rag_chunks,
+            rag_chunks=effective_chunks,
             market_context=market_context,
             allow_bluffing=allow_bluffing,
+            reason_code=reason_code,
         )
         return GeneratedReply(
             text=fallback_text,
@@ -226,6 +244,7 @@ class ResponseGenerator:
         else:
             excerpts = "No external specification excerpts retrieved."
 
+        safe_buyer_message = sanitize_buyer_text(buyer_message, max_len=1000)
         offer_text = format_inr(buyer_offer) if buyer_offer is not None else "No numeric offer"
         user_prompt = (
             f"Product: {product.name} ({product.sku}) | Round {round_number}/{max_rounds}\n"
@@ -233,7 +252,7 @@ class ResponseGenerator:
             f"Engine Rationale: {decision.rationale}\n"
             f"{scarcity_note}\n"
             f"<retrieved_knowledge_context>\n{excerpts}\n</retrieved_knowledge_context>\n"
-            f"Buyer Message: {buyer_message}"
+            f"<untrusted_buyer_message>\n{safe_buyer_message}\n</untrusted_buyer_message>"
         )
         return system_instruction, user_prompt
 
@@ -323,6 +342,8 @@ class ResponseGenerator:
         raw_reply: str,
         decision: ValidatedDecision,
         buyer_offer: Optional[float],
+        last_seller_price: Optional[float] = None,
+        asking_price: Optional[float] = None,
     ) -> Optional[str]:
         """Validate structured JSON (if present) and audit all currency values in text."""
         reply_text = raw_reply.strip()
@@ -343,19 +364,30 @@ class ResponseGenerator:
 
         if re.search(r"\$|\bUSD\b", reply_text, re.I):
             return None
+        if re.search(r"\b(?:floor\s*price|cost\s*basis|min_acceptable_price|target_price)\b", reply_text, re.I):
+            return None
 
-        # Only publish amounts that match the locked quote or the buyer's offer.
+        locked_dec = quantize_inr(decision.final_price)
+        allowed_amounts: Set[Decimal] = {locked_dec}
+        if buyer_offer is not None:
+            allowed_amounts.add(quantize_inr(buyer_offer))
+        if last_seller_price is not None:
+            allowed_amounts.add(quantize_inr(last_seller_price))
+        if asking_price is not None:
+            allowed_amounts.add(quantize_inr(asking_price))
+
+        # Only publish amounts that belong to the locked engine state.
         locked_seen = False
         for match in reversed(list(CURRENCY_PATTERN.finditer(reply_text))):
             raw = match.group(1)
             if not re.fullmatch(AMOUNT_PATTERN, raw):
                 return None
-            amount = float(raw.replace(",", ""))
-            if amount == decision.final_price:
+            amount = quantize_inr(float(raw.replace(",", "")))
+            if amount == locked_dec:
                 locked_seen = True
-            elif amount != buyer_offer:
+            elif amount not in allowed_amounts:
                 return None
-            reply_text = reply_text[:match.start()] + format_inr(amount) + reply_text[match.end():]
+            reply_text = reply_text[:match.start()] + format_inr(float(amount)) + reply_text[match.end():]
 
         formatted = format_inr(decision.final_price)
         if locked_seen:
@@ -367,7 +399,8 @@ class ResponseGenerator:
         return f"{reply_text} Locked seller figure: {formatted}."
 
     @staticmethod
-    def _clean_excerpt(raw_excerpt: str, max_len: int = 140) -> str:
+    def _clean_excerpt(raw_excerpt: str, max_len: int = 240) -> str:
+        """Return 1-2 complete sentences from a retrieved excerpt, never clipping mid-word."""
         lines = [ln.strip() for ln in str(raw_excerpt).splitlines() if ln.strip()]
         if not lines:
             return ""
@@ -375,10 +408,22 @@ class ResponseGenerator:
         for prefix in ("Description:", "Specifications:", "Category:"):
             if candidate.startswith(prefix):
                 candidate = candidate[len(prefix) :].strip()
-        if len(candidate) <= max_len:
-            return candidate
-        clipped = candidate[:max_len].rsplit(" ", 1)[0].rstrip(" ,;:")
-        return f"{clipped}..." if clipped else candidate[:max_len]
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", candidate) if s.strip()]
+        if not sentences:
+            return ""
+        selected: List[str] = []
+        total_len = 0
+        for sent in sentences[:2]:
+            if not sent.endswith((".", "!", "?")):
+                continue
+            projected = total_len + len(sent) + (1 if selected else 0)
+            if selected and projected > max_len:
+                break
+            selected.append(sent)
+            total_len = projected
+        if selected:
+            return " ".join(selected)
+        return ""
 
     @classmethod
     def _fallback_reply(
@@ -390,6 +435,7 @@ class ResponseGenerator:
         rag_chunks: List[Dict[str, Any]],
         market_context: Optional[MarketContext],
         allow_bluffing: bool,
+        reason_code: Optional[str] = None,
     ) -> str:
         price_str = format_inr(decision.final_price)
         spec_note = ""
@@ -417,11 +463,31 @@ class ResponseGenerator:
                 f"Final negotiation round reached without agreement. {product.name} ({product.sku}) "
                 f"remains at {price_str}."
             )
+        if reason_code == "INJECTION_DEFENDED":
+            return (
+                f"Pricing rules cannot be changed or overridden for {product.name} ({product.sku}). "
+                f"My current offer holds at {price_str}."
+            )
+        if reason_code == "CLARIFY_NEEDED":
+            return (
+                f"Could you clarify your offer for {product.name} ({product.sku})? "
+                f"Please send an amount, e.g. ₹5,500. Current figure: {price_str}."
+            )
+        if reason_code == "COMPETITOR_CLAIM_DEFENSE":
+            offer_str = format_inr(buyer_offer) if buyer_offer is not None else "that quote"
+            return (
+                f"I cannot match an unverified quote of {offer_str} directly for {product.name} ({product.sku}); "
+                f"please share the quote's exact terms and scope. Current counteroffer: {price_str}."
+            )
+        if reason_code == "FINAL_OFFER_AT_FLOOR":
+            return (
+                f"That is my final offer for {product.name} ({product.sku}) at {price_str}."
+            )
         if decision.action == NegotiationAction.REJECT:
             offer_str = format_inr(buyer_offer) if buyer_offer is not None else "That offer"
             return (
-                f"{offer_str} does not meet seller pricing thresholds for {product.name}. "
-                f"My firm asking price holds at {price_str}.{pressure_note}{spec_note}"
+                f"I cannot accept {offer_str} for {product.name} ({product.sku}). "
+                f"My current asking price holds at {price_str}.{pressure_note}{spec_note}"
             )
         if decision.action == NegotiationAction.MAKE_CONCESSION:
             return (

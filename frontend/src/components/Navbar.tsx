@@ -45,11 +45,11 @@ export function Navbar({ health }: NavbarProps) {
   const apiHealthy = health?.status === "ok";
 
   return (
-    <header className="sticky top-0 z-30 border-b border-subtle bg-surface">
+    <header className="header-enter sticky top-0 z-30 border-b border-subtle bg-surface/90 backdrop-blur">
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
         <div className="flex items-center gap-6">
           <Link to="/" className="flex items-center gap-2.5 shrink-0">
-            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-navy text-xs font-bold tracking-tight text-white">
+            <div className="logo-glow flex h-8 w-8 items-center justify-center rounded-md bg-navy text-xs font-bold tracking-tight text-white">
               A
             </div>
             <div>
@@ -70,7 +70,8 @@ export function Navbar({ health }: NavbarProps) {
                 <Link
                   key={item.to}
                   to={item.to}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  data-active={active}
+                  className={`nav-link inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                     active
                       ? "bg-accent-soft text-accent"
                       : "text-muted hover:bg-elevated hover:text-ink"
@@ -93,7 +94,7 @@ export function Navbar({ health }: NavbarProps) {
               <button type="button" onClick={logout} className="text-xs font-medium text-accent">Sign out</button>
             </>
           ) : (
-            <Link to="/login" className="rounded-md bg-navy px-3 py-2 text-xs font-medium text-white">Sign in</Link>
+            <Link to="/login" className="btn-sheen rounded-md bg-navy px-3 py-2 text-xs font-medium text-white">Sign in</Link>
           )}
 
           <span
@@ -103,7 +104,7 @@ export function Navbar({ health }: NavbarProps) {
                 : "border-subtle bg-elevated text-muted"
             }`}
           >
-            <Activity className="h-3 w-3" />
+            {apiHealthy ? <i className="ping-dot !h-1.5 !w-1.5" /> : <Activity className="h-3 w-3 blink" />}
             {apiHealthy
               ? `${health?.database_dialect === "postgresql" ? "Postgres" : "SQLite"} Online`
               : "Connecting"}

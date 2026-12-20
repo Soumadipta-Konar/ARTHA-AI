@@ -22,6 +22,7 @@ import {
   submitOffer,
 } from "../api/client";
 import { formatCompactCurrency, formatCurrency, Panel, StatusBadge } from "../components/ui";
+import { TypingDots } from "../animations/motion";
 import { useViewerRole } from "../context/RoleContext";
 import type {
   MessageHistoryItem,
@@ -150,7 +151,7 @@ export function NegotiationPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6">
+      <div className="arena-page mx-auto max-w-[1440px] px-4 py-8 sm:px-6">
         <div className="h-[560px] animate-pulse rounded-card border border-subtle bg-surface" />
       </div>
     );
@@ -158,7 +159,7 @@ export function NegotiationPage() {
 
   if (!sessionId) {
     return (
-      <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 space-y-6">
+      <div className="arena-page mx-auto max-w-[1440px] px-4 py-8 sm:px-6 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-ink">Negotiation Arena</h1>
@@ -254,7 +255,7 @@ export function NegotiationPage() {
 
   if (!session) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-10 space-y-3">
+      <div className="arena-page mx-auto max-w-4xl px-4 py-10 space-y-3">
         <p className="text-sm text-status-danger">{error || "Session not found."}</p>
         <Link to="/marketplace" className="text-sm text-accent hover:underline">
           Return to Marketplace
@@ -272,7 +273,7 @@ export function NegotiationPage() {
   const devTrace = trace?.decision_trace;
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 space-y-4">
+    <div className="arena-page mx-auto max-w-[1440px] px-4 py-5 sm:px-6 space-y-4">
       <Panel className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <StatusBadge tone="navy">{session.product_sku}</StatusBadge>
@@ -375,7 +376,7 @@ export function NegotiationPage() {
                 {offers.map((offer, idx) => (
                   <div
                     key={`${offer.round_number}-${offer.actor}-${idx}`}
-                    className="flex items-center justify-between rounded border border-subtle bg-elevated px-2.5 py-1.5 text-xs"
+                    className="offer-in flex items-center justify-between rounded border border-subtle bg-elevated px-2.5 py-1.5 text-xs"
                   >
                     <div>
                       <span className="font-numeric text-muted">R{offer.round_number}</span>{" "}
@@ -410,7 +411,7 @@ export function NegotiationPage() {
                 return (
                   <div
                     key={`${msg.round_number}-${idx}`}
-                    className={`flex ${isBuyer ? "justify-end" : "justify-start"}`}
+                    className={`flex ${isBuyer ? "justify-end msg-in-right" : "justify-start msg-in-left"}`}
                   >
                     <div
                       className={`max-w-[88%] rounded-md border px-3.5 py-2.5 text-xs sm:text-sm space-y-1.5 ${
@@ -441,6 +442,10 @@ export function NegotiationPage() {
                   </div>
                 );
               })}
+
+              {sending && (
+                <div className="flex justify-start msg-in-left"><TypingDots /></div>
+              )}
 
               {session.status === "ACCEPTED" && (
                 <div className="rounded-md border border-status-success/30 bg-emerald-50 p-3 flex items-center justify-between text-xs">

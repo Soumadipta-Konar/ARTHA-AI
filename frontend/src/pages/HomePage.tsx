@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
@@ -12,6 +12,9 @@ import {
 } from "lucide-react";
 import { fetchHealth, fetchPlatformAnalytics } from "../api/client";
 import { formatCurrency, MetricTile, Panel, StatusBadge } from "../components/ui";
+import { NetworkBackdrop } from "../components/NetworkBackdrop";
+import { AgentTopologyMap } from "../components/AgentTopologyMap";
+import { Reveal } from "../animations/motion";
 import type { HealthStatus, PlatformAnalytics } from "../types/api";
 
 import { useViewerRole } from "../context/RoleContext";
@@ -64,12 +67,21 @@ export function HomePage() {
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 space-y-6">
-      <Panel className="p-6 sm:p-10">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      <Panel className="relative overflow-hidden p-6 sm:p-10">
+        <NetworkBackdrop className="opacity-80" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white via-white/70 to-transparent" />
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-8 space-y-4">
             <StatusBadge tone="blue">ARTHA AI · Enterprise Negotiation Intelligence</StatusBadge>
             <h1 className="text-2xl sm:text-4xl font-semibold tracking-tight text-ink leading-tight">
-              Every Offer Is a Move. Every Deal Is a Strategy.
+              <span className="sr-only">Every Offer Is a Move. Every Deal Is a Strategy.</span>
+              {"Every Offer Is a Move.".split(" ").map((w, i) => (
+                <span key={w + i} aria-hidden className="word-in mr-[0.25em]" style={{ "--i": i } as CSSProperties}>{w}</span>
+              ))}
+              <br className="hidden sm:block" />
+              {"Every Deal Is a Strategy.".split(" ").map((w, i) => (
+                <span key={w + i} aria-hidden className="word-in text-flow mr-[0.25em]" style={{ "--i": i + 5 } as CSSProperties}>{w}</span>
+              ))}
             </h1>
             <p className="max-w-2xl text-sm sm:text-base text-muted leading-relaxed">
               ARTHA AI combines conditional LangGraph agent orchestration, Hybrid GraphRAG
@@ -79,7 +91,7 @@ export function HomePage() {
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 to="/marketplace"
-                className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover transition-colors"
+                className="btn-sheen inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover transition-colors"
               >
                 Start Negotiation
                 <ArrowRight className="h-4 w-4" />
@@ -100,10 +112,11 @@ export function HomePage() {
             </div>
           </div>
 
-          <div className="lg:col-span-4 rounded-md border border-subtle bg-elevated p-4 space-y-3">
+          <div className="lg:col-span-4 float-y rounded-md border border-subtle bg-elevated/85 p-4 space-y-3 backdrop-blur">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-ink">System Readiness (Live)</span>
               <StatusBadge tone={health?.status === "ok" ? "success" : "neutral"}>
+                <i className={health?.status === "ok" ? "ping-dot !h-1.5 !w-1.5" : "ping-dot !h-1.5 !w-1.5 blink"} />
                 {health?.status === "ok" ? "Healthy" : "Checking"}
               </StatusBadge>
             </div>
@@ -168,13 +181,15 @@ export function HomePage() {
         </>}
       </div>
 
+      <Reveal><AgentTopologyMap /></Reveal>
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {capabilities.map((cap) => {
+        {capabilities.map((cap, idx) => {
           const Icon = cap.icon;
           return (
-            <Panel key={cap.title} className="p-5 flex flex-col justify-between space-y-4">
+            <Reveal key={cap.title} delay={idx * 120} className="h-full"><Panel interactive className="group h-full p-5 flex flex-col justify-between space-y-4">
               <div className="space-y-2.5">
-                <div className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-subtle bg-elevated text-navy">
+                <div className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-subtle bg-elevated text-navy transition-all duration-300 group-hover:-rotate-6 group-hover:scale-110 group-hover:border-accent group-hover:bg-accent-soft group-hover:text-accent">
                   <Icon className="h-4 w-4" />
                 </div>
                 <h2 className="text-base font-semibold text-ink">{cap.title}</h2>
@@ -187,14 +202,14 @@ export function HomePage() {
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:text-accent-hover"
               >
                 {cap.cta}
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-1.5" />
               </Link>
-            </Panel>
+            </Panel></Reveal>
           );
         })}
       </div>
 
-      <Panel className="p-5">
+      <Reveal><Panel className="p-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-subtle">
           <div>
             <h2 className="text-sm font-semibold text-ink">How the Intelligence Pipeline Operates</h2>
@@ -208,22 +223,22 @@ export function HomePage() {
           </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-4 text-xs">
-          <div className="space-y-1">
+          <div className="space-y-1 rounded-md p-2 transition-colors hover:bg-accent-soft/60 reveal is-in" style={{ animation: "rise .6s var(--ease-out) backwards", animationDelay: "300ms" }}>
             <p className="font-numeric text-[11px] font-semibold text-accent">01 · INTENT & MEMORY</p>
             <p className="font-medium text-ink">Classify intent & load facts</p>
             <p className="text-muted">Separates verified session facts from behavioral hypotheses with injection filtering.</p>
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1 rounded-md p-2 transition-colors hover:bg-accent-soft/60 reveal is-in" style={{ animation: "rise .6s var(--ease-out) backwards", animationDelay: "440ms" }}>
             <p className="font-numeric text-[11px] font-semibold text-accent">02 · HYBRID GRAPHRAG</p>
             <p className="font-medium text-ink">Retrieve & verify evidence</p>
             <p className="text-muted">RRF vector + keyword retrieval paired with Neo4j multi-hop product/warranty facts.</p>
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1 rounded-md p-2 transition-colors hover:bg-accent-soft/60 reveal is-in" style={{ animation: "rise .6s var(--ease-out) backwards", animationDelay: "580ms" }}>
             <p className="font-numeric text-[11px] font-semibold text-accent">03 · STRATEGY ENGINE</p>
             <p className="font-medium text-ink">Score Nash ZOPA & RL action</p>
             <p className="text-muted">Game Theory + Q-learning propose concession curves clamped strictly above seller floor.</p>
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1 rounded-md p-2 transition-colors hover:bg-accent-soft/60 reveal is-in" style={{ animation: "rise .6s var(--ease-out) backwards", animationDelay: "720ms" }}>
             <p className="font-numeric text-[11px] font-semibold text-accent">04 · AUDIT & DEBRIEF</p>
             <p className="font-medium text-ink">Lock price & verify reply</p>
             <p className="text-muted">Structured price verification rejects unauthorized LLM discounts automatically.</p>
@@ -240,7 +255,7 @@ export function HomePage() {
             History & Analytics
           </Link>}
         </div>
-      </Panel>
+      </Panel></Reveal>
     </div>
   );
 }

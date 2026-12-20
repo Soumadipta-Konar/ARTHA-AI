@@ -96,7 +96,7 @@ export function StrategyLabPage() {
   }));
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 space-y-5">
+    <div className="strategy-page mx-auto max-w-[1440px] px-4 py-6 sm:px-6 space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-ink">Strategy Lab</h1>

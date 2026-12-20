@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { fetchHealth } from "./api/client";
 import { Navbar } from "./components/Navbar";
 import { RoleProvider, useViewerRole } from "./context/RoleContext";
@@ -27,13 +27,14 @@ const AnalyticsPage = lazy(() =>
 function PageLoader() {
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6">
-      <div className="h-72 animate-pulse rounded-card border border-subtle bg-surface" />
+      <div className="h-72 shimmer rounded-card border border-subtle" />
     </div>
   );
 }
 
 function Workspace() {
   const { account, role } = useViewerRole();
+  const location = useLocation();
   const arena = account ? <NegotiationPage /> : <LoginPage />;
   const analytics = !account ? <LoginPage /> : role === "developer" ? <AnalyticsPage /> : <Navigate to="/arena" replace />;
   const [health, setHealth] = useState<HealthStatus | null>(null);
@@ -49,7 +50,8 @@ function Workspace() {
         <Navbar health={health} />
         <main className="flex-1">
           <Suspense fallback={<PageLoader />}>
-            <Routes>
+            <div key={location.pathname.split("/")[1] || "home"} className="page-enter">
+            <Routes location={location}>
               <Route path="/" element={<HomePage />} />
               <Route path="/marketplace" element={<MarketplacePage />} />
               <Route path="/products/:productId" element={<ProductDetailPage />} />
@@ -64,6 +66,7 @@ function Workspace() {
               <Route path="/analytics/:sessionId" element={analytics} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            </div>
           </Suspense>
         </main>
       </div>

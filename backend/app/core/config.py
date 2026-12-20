@@ -120,6 +120,10 @@ class Settings(BaseSettings):
     # Reinforcement Learning
     RL_POLICY_PATH: str = str(BACKEND_DIR / "data" / "models" / "q_policy.json")
 
+    # Commercial Policy Defaults (per-SKU SellerConfiguration takes precedence)
+    DEFAULT_FLOOR_RATIO: float = Field(default=0.85, gt=0.0, lt=1.0)
+    DEFAULT_TARGET_RATIO: float = Field(default=0.95, gt=0.0, lt=1.5)
+
     @property
     def is_production(self) -> bool:
         """Return True when running in production mode."""

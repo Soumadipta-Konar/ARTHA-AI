@@ -158,14 +158,17 @@ describe("Role-Based Access Guards & Google Sign-In UI", () => {
     });
   });
 
-  it("renders graceful Google Sign-In state when VITE_GOOGLE_CLIENT_ID is unset", () => {
+  it("renders separate Sign in and Create account buttons and opens register mode via query param", () => {
     vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "");
     try {
       render(
-        <MemoryRouter initialEntries={["/login"]}>
+        <MemoryRouter initialEntries={["/login?mode=register"]}>
           <AppContent />
         </MemoryRouter>
       );
+      expect(screen.getByRole("link", { name: "Sign in" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Create account" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Create buyer account" })).toBeInTheDocument();
       expect(
         screen.getByText(/Google Sign-In is not configured in this environment/i)
       ).toBeInTheDocument();

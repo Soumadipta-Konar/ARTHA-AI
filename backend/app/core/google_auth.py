@@ -1,8 +1,11 @@
 """Google Identity Services ID token verification utilities."""
 
 from dataclasses import dataclass
+import logging
 import time
 from typing import Any, Callable, Mapping, Optional
+
+logger = logging.getLogger(__name__)
 
 CANONICAL_GOOGLE_ISSUER = "https://accounts.google.com"
 ALLOWED_GOOGLE_ISSUERS = frozenset({"accounts.google.com", CANONICAL_GOOGLE_ISSUER})
@@ -82,7 +85,7 @@ def validate_google_claims(
 
 def verify_google_id_token(token: str, client_id: str) -> GoogleIdentity:
     """Verify a Google ID token signature & claims using google-auth."""
-    cleaned_client_id = (client_id or "").strip()
+    cleaned_client_id = (client_id or "").strip().strip('"').strip("'")
     if not cleaned_client_id:
         raise GoogleTokenVerificationError("Google sign-in is not configured.")
     if not token or not token.strip():
@@ -96,8 +99,10 @@ def verify_google_id_token(token: str, client_id: str) -> GoogleIdentity:
             token.strip(),
             google_requests.Request(),
             cleaned_client_id,
+            clock_skew_in_seconds=10,
         )
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Google ID token verification rejected (%s)", type(exc).__name__)
         raise GoogleTokenVerificationError("Invalid or expired Google ID token.") from None
 
     if not isinstance(claims, Mapping):

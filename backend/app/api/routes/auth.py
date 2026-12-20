@@ -284,7 +284,7 @@ def google_sign_in(
     verifier: GoogleTokenVerifier = Depends(get_google_verifier),
 ):
     """Verify a Google ID token and issue an opaque ARTHA session (no insecure auto-linking)."""
-    client_id = settings.GOOGLE_CLIENT_ID.strip()
+    client_id = settings.google_client_id_clean
     if not client_id:
         raise HTTPException(503, "Google sign-in is not configured on this server.")
 

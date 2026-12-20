@@ -146,12 +146,20 @@ export function Navbar({ health }: NavbarProps) {
               </button>
             </>
           ) : (
-            <Link
-              to="/login"
-              className="btn-sheen rounded-md bg-navy px-3 py-2 text-xs font-medium text-white"
-            >
-              Sign in
-            </Link>
+            <div className="flex items-center gap-2">
+              <Link
+                to="/login"
+                className="rounded-md border border-subtle bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-elevated transition-colors"
+              >
+                Sign in
+              </Link>
+              <Link
+                to="/login?mode=register"
+                className="hidden sm:inline-flex btn-sheen rounded-md bg-navy px-3 py-1.5 text-xs font-medium text-white"
+              >
+                Create account
+              </Link>
+            </div>
           )}
 
           <span
@@ -208,6 +216,24 @@ export function Navbar({ health }: NavbarProps) {
             >
               Switch to {inDeveloperWorkspace ? "Buyer Preview" : "Developer Console"}
             </button>
+          )}
+          {!account && (
+            <div className="grid grid-cols-2 gap-2 pt-1 border-t border-subtle">
+              <Link
+                to="/login"
+                onClick={() => setMobileOpen(false)}
+                className="inline-flex items-center justify-center rounded-md border border-subtle bg-surface px-3 py-2 text-xs font-medium text-ink"
+              >
+                Sign in
+              </Link>
+              <Link
+                to="/login?mode=register"
+                onClick={() => setMobileOpen(false)}
+                className="inline-flex items-center justify-center rounded-md bg-navy px-3 py-2 text-xs font-medium text-white"
+              >
+                Create account
+              </Link>
+            </div>
           )}
           {account && (
             <p className="text-xs text-muted break-all">

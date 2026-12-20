@@ -69,7 +69,9 @@ export function GoogleSignInButton({
   onError,
   onCancel,
 }: GoogleSignInButtonProps) {
-  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || "";
+  const clientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || "")
+    .trim()
+    .replace(/^['"]|['"]$/g, "");
   const containerRef = useRef<HTMLDivElement | null>(null);
   const callbacksRef = useRef({ onCredential, onError, onCancel });
   callbacksRef.current = { onCredential, onError, onCancel };
@@ -93,12 +95,13 @@ export function GoogleSignInButton({
           throw new Error("Google Identity Services unavailable.");
         }
         containerRef.current.innerHTML = "";
+        const availableWidth = containerRef.current.clientWidth || 320;
+        const buttonWidth = Math.max(220, Math.min(360, availableWidth));
         gsi.initialize({
           client_id: clientId,
           callback: (response) => {
             if (!response.credential) {
               callbacksRef.current.onCancel?.();
-              callbacksRef.current.onError("Google sign-in was cancelled before completing.");
               return;
             }
             callbacksRef.current.onCredential(response.credential);
@@ -110,7 +113,7 @@ export function GoogleSignInButton({
           size: "large",
           text: "continue_with",
           shape: "rectangular",
-          width: 320,
+          width: buttonWidth,
         });
       })
       .catch(() => {

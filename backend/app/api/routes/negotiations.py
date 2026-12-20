@@ -49,6 +49,27 @@ from app.negotiation.negotiation_engine import NegotiationEngine
 router = APIRouter(tags=["Negotiations"])
 
 
+def _scrub_trace_floor_refs(
+    trace: Dict[str, Any],
+    *,
+    min_acceptable_price: Optional[float],
+) -> Dict[str, Any]:
+    """Strip seller secrets and suppress non-ZOPA/floor-equal Nash references in developer traces."""
+    cleaned = sanitize_seller_secrets(dict(trace or {}))
+    gt = cleaned.get("game_theory")
+    if isinstance(gt, dict):
+        gt_copy = dict(gt)
+        raw_nash = gt_copy.get("nash_price")
+        if not gt_copy.get("zopa_exists") or (
+            min_acceptable_price is not None
+            and raw_nash is not None
+            and float(raw_nash) <= float(min_acceptable_price) + 1e-6
+        ):
+            gt_copy["nash_price"] = None
+        cleaned["game_theory"] = gt_copy
+    return cleaned
+
+
 def _to_session_response(
     session: NegotiationSession,
     *,
@@ -272,7 +293,7 @@ def get_negotiation_trace(
     session = db.scalar(
         select(NegotiationSession)
         .options(
-            joinedload(NegotiationSession.product),
+            joinedload(NegotiationSession.product).joinedload(Product.seller_config),
             joinedload(NegotiationSession.offers),
             joinedload(NegotiationSession.messages),
         )
@@ -284,7 +305,15 @@ def get_negotiation_trace(
             detail=f"Negotiation session {session_id} not found.",
         )
 
-    raw_trace = sanitize_seller_secrets(dict(session.last_decision_trace or {}))
+    min_floor = (
+        float(session.product.seller_config.min_acceptable_price)
+        if session.product and session.product.seller_config
+        else None
+    )
+    raw_trace = _scrub_trace_floor_refs(
+        dict(session.last_decision_trace or {}),
+        min_acceptable_price=min_floor,
+    )
     seen_chunks = set()
     retrieved_docs: List[Dict[str, Any]] = []
     for msg in session.messages:
@@ -344,7 +373,7 @@ def get_negotiation_analytics(
     session = db.scalar(
         select(NegotiationSession)
         .options(
-            joinedload(NegotiationSession.product),
+            joinedload(NegotiationSession.product).joinedload(Product.seller_config),
             joinedload(NegotiationSession.offers),
             joinedload(NegotiationSession.messages),
         )
@@ -367,6 +396,11 @@ def get_negotiation_analytics(
         )
     }
 
+    min_floor = (
+        float(session.product.seller_config.min_acceptable_price)
+        if session.product and session.product.seller_config
+        else None
+    )
     for offer in session.offers:
         pt = rounds_map.setdefault(
             offer.round_number,
@@ -378,8 +412,13 @@ def get_negotiation_analytics(
             pt.seller_price = float(offer.amount) if offer.amount is not None else None
             pt.seller_action = offer.action_taken
             snap = offer.game_theory_snapshot or {}
-            if "nash_price" in snap:
-                pt.nash_price = float(snap["nash_price"])
+            raw_nash = snap.get("nash_price")
+            if (
+                snap.get("zopa_exists") is True
+                and raw_nash is not None
+                and (min_floor is None or float(raw_nash) > min_floor + 1e-6)
+            ):
+                pt.nash_price = float(raw_nash)
 
     progression = [rounds_map[r] for r in sorted(rounds_map.keys())]
 
@@ -407,7 +446,10 @@ def get_negotiation_analytics(
         est_buyer_wtp=session.est_buyer_wtp,
         est_buyer_desperation=float(session.est_buyer_desperation),
         price_progression=progression,
-        last_decision_trace=sanitize_seller_secrets(dict(session.last_decision_trace or {})),
+        last_decision_trace=_scrub_trace_floor_refs(
+            dict(session.last_decision_trace or {}),
+            min_acceptable_price=min_floor,
+        ),
         strategic_memory=sanitize_seller_secrets(dict(session.strategic_memory or {})),
         retrieved_documents=retrieved_docs,
     )

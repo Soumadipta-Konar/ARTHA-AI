@@ -65,7 +65,10 @@ class GameTheoryStrategy:
 
         scheduled_price = self.sequential_model.compute_scheduled_price(
             initial_asking_price=initial_asking_price,
-            target_floor_price=max(min_acceptable_price, nash.nash_price if nash.zopa_exists else target_price),
+            target_floor_price=max(
+                min_acceptable_price,
+                nash.nash_price if (nash.zopa_exists and nash.nash_price is not None) else target_price,
+            ),
             min_acceptable_price=min_acceptable_price,
             current_round=current_round,
             max_rounds=max_rounds,
@@ -78,7 +81,12 @@ class GameTheoryStrategy:
         if buyer_offer is not None and buyer_offer >= min_acceptable_price:
             if (
                 buyer_offer >= current_seller_price
-                or (nash.zopa_exists and buyer_offer >= nash.nash_price and current_round >= 2)
+                or (
+                    nash.zopa_exists
+                    and nash.nash_price is not None
+                    and buyer_offer >= nash.nash_price
+                    and current_round >= 2
+                )
                 or (buyer_offer >= scheduled_price)
                 or (current_round >= max_rounds - 1 and buyer_offer >= min_acceptable_price * 1.02)
             ):
@@ -88,12 +96,17 @@ class GameTheoryStrategy:
                 u_b = buyer_utility(
                     buyer_offer, est_buyer_wtp, anchor_low, round_number=current_round
                 )
+                nash_note = (
+                    format_inr(nash.nash_price)
+                    if (nash.zopa_exists and nash.nash_price is not None)
+                    else "sequential target"
+                )
                 proposal = StrategicProposal(
                     action=NegotiationAction.ACCEPT,
                     proposed_price=round(buyer_offer, 2),
                     rationale=(
                         f"Buyer offer {format_inr(buyer_offer)} meets/exceeds Nash bargaining price "
-                        f"{format_inr(nash.nash_price)} (beta={beta:.2f})."
+                        f"{nash_note} (beta={beta:.2f})."
                     ),
                     confidence=0.95,
                 )
@@ -170,12 +183,17 @@ class GameTheoryStrategy:
         u_b = buyer_utility(
             best_price, est_buyer_wtp, anchor_low, round_number=current_round
         )
+        nash_note = (
+            format_inr(nash.nash_price)
+            if (nash.zopa_exists and nash.nash_price is not None)
+            else "N/A (no ZOPA)"
+        )
         proposal = StrategicProposal(
             action=best_action,
             proposed_price=best_price,
             rationale=(
                 f"Game Theory ({self.curve}) selected {best_action.value} at {format_inr(best_price)} "
-                f"(Nash={format_inr(nash.nash_price)}, E[payoff]={format_inr(best_payoff)}, P_fail={best_fail_prob:.2f})."
+                f"(Nash={nash_note}, E[payoff]={format_inr(best_payoff)}, P_fail={best_fail_prob:.2f})."
             ),
             confidence=round(max(0.5, 1.0 - best_fail_prob), 2),
         )
@@ -206,7 +224,7 @@ class GameTheoryStrategy:
         return {
             "curve": self.curve,
             "zopa_exists": nash.zopa_exists,
-            "nash_price": nash.nash_price,
+            "nash_price": nash.nash_price if nash.zopa_exists else None,
             "bargaining_power": nash.seller_bargaining_power,
             "sequential_target_price": scheduled_price,
             "chosen_price": chosen_price,

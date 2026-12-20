@@ -8,6 +8,7 @@ Assumptions & Limitations:
 """
 
 from dataclasses import dataclass
+from typing import Optional
 
 from app.game_theory.utility import buyer_utility, compute_zopa, seller_utility
 
@@ -17,7 +18,7 @@ class NashSolution:
     """Result of solving the asymmetric Nash Bargaining problem."""
 
     zopa_exists: bool
-    nash_price: float
+    nash_price: Optional[float]
     seller_bargaining_power: float
     seller_utility_at_nash: float
     buyer_utility_at_nash: float
@@ -66,7 +67,7 @@ def solve_nash_bargaining(
     if not zopa.exists:
         return NashSolution(
             zopa_exists=False,
-            nash_price=round(min_acceptable_price, 2),
+            nash_price=None,
             seller_bargaining_power=round(beta, 4),
             seller_utility_at_nash=0.0,
             buyer_utility_at_nash=0.0,

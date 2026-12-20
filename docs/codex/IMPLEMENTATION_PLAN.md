@@ -35,3 +35,12 @@ Use matching training seeds 42, 43 and 44 for both algorithms, equal interaction
 Evaluate frozen policies on paired held-out scenarios with seeds 101, 202 and 303, initially 25 episodes per seed and strategy. Persist starting conditions to check pairing across divergent trajectories. Include the current artifact and rule baseline as references. Record reward, agreement, seller profit in documented units, rounds, learned-action coverage, fallback, violations, leakage and elapsed time. Report paired differences and uncertainty with the seed count. Treat three seeds as preliminary. Require zero observed safety violations and compatibility before considering any replacement.
 
 Approval covers ordinary local work. A new identity architecture, sensitive configuration, paid calls, destructive actions and publication remain separate decisions. Aura availability does not block the offline phases.
+
+
+## Local business prototype
+
+Business implementation is isolated in backend/app/business and frontend/src/features/business.
+See docs/BUSINESS_LOCAL.md (from repository root) for commands, policy assumptions and pending integration.
+Synthetic ledger, commercial previews, authorized API factory and local stdio MCP are implemented.
+Shared authentication and routing remain owned by AGY. The production business placeholder is unchanged.
+No production migration, Git staging, commit, push or deployment was performed.

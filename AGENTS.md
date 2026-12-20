@@ -13,3 +13,5 @@ Never print credentials or request them in chat. Use ignored local configuration
 Time a small local smoke run first. Verify correctness before scaling. Store experiments separately from the active policy, compare Q-learning and Double Q-learning reproducibly, and never automatically activate experimental weights.
 
 Keep this guide and all five docs/codex files current. At each phase record implementation, changed files, tests and actual outcomes, training/evaluation, preserved behavior, limitations, pending actions, next tasks and Git status. Group independent human requests using the HA-001 format in HUMAN_ACTIONS.md. Record evidence before marking Verified.
+
+Business prototype runs only through the isolated local harness in docs/BUSINESS_LOCAL.md. Preserve AGY auth/shared route ownership and enforce company membership independently of developer role.

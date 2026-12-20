@@ -68,3 +68,12 @@ Local reports under backend/experiments are 6bd30c87138e4258bba083f1b7e78425/rep
 **P3.** Updated frontend/package.json, package-lock.json, e2e/smoke.spec.ts and .github/workflows/ci.yml. Added frontend/playwright.config.ts. Disposable servers cover desktop negotiation, role display, history chart and mobile keyboard navigation. Existing fallback tests cover graph outages. Final local runs passed 80 pytest checks in 29.80 s, 6 Vitest checks in 4.06 s, TypeScript, Vite in 9.84 s, 2 Chrome tests in 27.5 s and Stage 7 at 8 episodes per seed with 15/15 and zero flagged violations or leaks. Hosted CI, full accessibility review and live LLM generation remain unverified.
 
 **P4.** Updated README, AGENTS and all five codex documents. Branch develop/artha_agentic, 39 modified and 12 untracked files including pre-existing work, nothing staged. No publication. Next decision is HA-003. Keep the existing policy pending broader evaluation.
+
+
+## Local business prototype
+
+Business implementation is isolated in backend/app/business and frontend/src/features/business.
+See docs/BUSINESS_LOCAL.md (from repository root) for commands, policy assumptions and pending integration.
+Synthetic ledger, commercial previews, authorized API factory and local stdio MCP are implemented.
+Shared authentication and routing remain owned by AGY. The production business placeholder is unchanged.
+No production migration, Git staging, commit, push or deployment was performed.

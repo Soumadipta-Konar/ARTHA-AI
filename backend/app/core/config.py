@@ -126,12 +126,18 @@ class Settings(BaseSettings):
         return self.APP_ENV.strip().lower() == "production"
 
     @property
+    def google_client_id_clean(self) -> str:
+        """Return normalized Google OAuth Client ID stripped of whitespace and accidental quotes."""
+        return self.GOOGLE_CLIENT_ID.strip().strip('"').strip("'")
+
+    @property
     def developer_email_whitelist_set(self) -> FrozenSet[str]:
         """Parse comma-separated normalized developer Google emails (empty denies all)."""
+        cleaned = self.DEVELOPER_EMAIL_WHITELIST.strip().strip('"').strip("'")
         return frozenset(
-            email.strip().lower()
-            for email in self.DEVELOPER_EMAIL_WHITELIST.split(",")
-            if email.strip()
+            email.strip().strip('"').strip("'").lower()
+            for email in cleaned.split(",")
+            if email.strip().strip('"').strip("'")
         )
 
     @property

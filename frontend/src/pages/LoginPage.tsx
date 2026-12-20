@@ -1,15 +1,24 @@
-import { useState, type FormEvent } from "react";
-import { Navigate, useLocation } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
+import { Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { GoogleSignInButton } from "../components/GoogleSignInButton";
 import { useViewerRole } from "../context/RoleContext";
 
 export function LoginPage() {
   const { account, authenticate, authenticateGoogle } = useViewerRole();
   const location = useLocation();
-  const [register, setRegister] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [register, setRegister] = useState(
+    () => searchParams.get("mode") === "register"
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [cancelled, setCancelled] = useState(false);
+
+  useEffect(() => {
+    setRegister(searchParams.get("mode") === "register");
+    setError("");
+    setCancelled(false);
+  }, [searchParams]);
 
   const requestedFrom =
     typeof location.state?.from === "string" ? location.state.from : null;
@@ -17,6 +26,13 @@ export function LoginPage() {
   if (account) {
     const defaultDestination = account.role === "developer" ? "/developer" : "/";
     return <Navigate replace to={requestedFrom || defaultDestination} />;
+  }
+
+  function switchMode(nextRegister: boolean) {
+    setRegister(nextRegister);
+    setError("");
+    setCancelled(false);
+    setSearchParams(nextRegister ? { mode: "register" } : {}, { replace: true });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -31,9 +47,12 @@ export function LoginPage() {
         String(form.get("username")),
         String(form.get("password"))
       );
-    } catch {
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail;
       setError(
-        register
+        typeof detail === "string" && detail
+          ? detail
+          : register
           ? "Unable to register. Try a different username or reconnect."
           : "Sign-in failed. Check your details and connection."
       );
@@ -50,10 +69,17 @@ export function LoginPage() {
       await authenticateGoogle(credential);
     } catch (err: any) {
       const status = err?.response?.status;
+      const detail = err?.response?.data?.detail;
       if (status === 409) {
         setError("An account with this email already exists. Automatic account linking is disabled.");
       } else if (status === 503) {
-        setError("Google sign-in is not configured on the server yet.");
+        setError(
+          "Google sign-in is not configured on the backend server (GOOGLE_CLIENT_ID missing). You can still use username and password below."
+        );
+      } else if (status === 401 && typeof detail === "string" && detail) {
+        setError(detail);
+      } else if (status === 429) {
+        setError("Too many sign-in attempts. Please wait a minute and try again.");
       } else {
         setError("Google sign-in failed. Please try again.");
       }
@@ -66,8 +92,39 @@ export function LoginPage() {
   const field = "mt-1 block w-full rounded-md border border-subtle bg-surface p-2.5 text-ink";
 
   return (
-    <section className="mx-auto max-w-md px-5 py-14">
-      <div className="space-y-5 rounded-card border border-subtle bg-surface p-7 text-sm text-ink shadow-sm">
+    <section className="mx-auto max-w-md px-4 py-10 sm:px-5 sm:py-14">
+      <div className="space-y-5 rounded-card border border-subtle bg-surface p-6 sm:p-7 text-sm text-ink shadow-sm">
+        <div
+          role="tablist"
+          aria-label="Authentication mode"
+          className="grid grid-cols-2 rounded-lg border border-subtle bg-elevated p-1 text-xs font-medium"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!register}
+            disabled={busy}
+            onClick={() => switchMode(false)}
+            className={`rounded-md py-2 transition-colors ${
+              !register ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink"
+            }`}
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={register}
+            disabled={busy}
+            onClick={() => switchMode(true)}
+            className={`rounded-md py-2 transition-colors ${
+              register ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink"
+            }`}
+          >
+            Create account
+          </button>
+        </div>
+
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
           <p className="text-muted">
@@ -82,8 +139,11 @@ export function LoginPage() {
             onError={(msg) => setError(msg)}
             onCancel={() => setCancelled(true)}
           />
+          <p className="text-center text-[11px] text-muted">
+            Sign in or register instantly with your verified Google account.
+          </p>
           {cancelled && (
-            <p className="text-xs text-muted">Google sign-in cancelled.</p>
+            <p className="text-center text-xs text-muted">Google sign-in cancelled.</p>
           )}
         </div>
 
@@ -137,13 +197,9 @@ export function LoginPage() {
             disabled={busy}
             className="w-full text-accent"
             type="button"
-            onClick={() => {
-              setRegister(!register);
-              setError("");
-              setCancelled(false);
-            }}
+            onClick={() => switchMode(!register)}
           >
-            {register ? "Already registered? Sign in" : "Create buyer account"}
+            {register ? "Already have an account? Log in" : "Create buyer account"}
           </button>
         </form>
       </div>

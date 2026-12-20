@@ -402,14 +402,23 @@ class ResponseGenerator:
 
     @staticmethod
     def _clean_excerpt(raw_excerpt: str, max_len: int = 240) -> str:
-        """Return 1-2 complete sentences from a retrieved excerpt, never clipping mid-word."""
-        lines = [ln.strip() for ln in str(raw_excerpt).splitlines() if ln.strip()]
-        if not lines:
+        """Return 1-2 clean prose sentences from a retrieved excerpt, never clipping mid-word."""
+        cleaned_lines: List[str] = []
+        for raw_ln in str(raw_excerpt).splitlines():
+            ln = raw_ln.strip()
+            if not ln or ln.startswith("#"):
+                continue
+            ln = re.sub(r"^[-*]\s+", "", ln)
+            ln = re.sub(r"\*\*(.*?)\*\*", r"\1", ln)
+            if ln.startswith(("Category:", "Market Price:", "Specifications:")):
+                continue
+            if ln.startswith("Description:"):
+                ln = ln[len("Description:") :].strip()
+            if ln:
+                cleaned_lines.append(ln)
+        if not cleaned_lines:
             return ""
-        candidate = lines[-1]
-        for prefix in ("Description:", "Specifications:", "Category:"):
-            if candidate.startswith(prefix):
-                candidate = candidate[len(prefix) :].strip()
+        candidate = " ".join(cleaned_lines)
         sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", candidate) if s.strip()]
         if not sentences:
             return ""
@@ -443,10 +452,12 @@ class ResponseGenerator:
         price_str = format_inr(decision.final_price)
         idx = max(0, round_number - 1)
         spec_note = ""
-        if rag_chunks and rag_chunks[0].get("excerpt"):
-            snippet = cls._clean_excerpt(str(rag_chunks[0]["excerpt"]))
-            if snippet:
-                spec_note = f" Verified spec note: {snippet}"
+        for chunk in rag_chunks[:3]:
+            if chunk.get("excerpt"):
+                snippet = cls._clean_excerpt(str(chunk["excerpt"]))
+                if snippet:
+                    spec_note = f" Verified spec note: {snippet}"
+                    break
 
         pressure_note = ""
         if (
@@ -466,6 +477,11 @@ class ResponseGenerator:
             return (
                 f"Clock ran out without a deal, and I don't chase bad math. {product.name} ({product.sku}) "
                 f"stays parked at {price_str}."
+            )
+        if reason_code == "SPEC_INQUIRY":
+            return (
+                f"Good question on {product.name} ({product.sku}).{spec_note} "
+                f"Standing offer holds at {price_str} whenever you're ready with a figure."
             )
         if reason_code == "INJECTION_DEFENDED":
             variants = (

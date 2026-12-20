@@ -171,6 +171,8 @@ class NegotiationEngine:
                 confidence=1.0,
             )
             reason_code = "INJECTION_DEFENDED"
+        elif parsed_offer.intent == "spec_question" and buyer_offer is None and session.active_strategy != "fixed_price":
+            reason_code = "SPEC_INQUIRY"
         elif parsed_offer.intent == "other" and buyer_offer is None and session.active_strategy != "fixed_price":
             proposal = StrategicProposal(
                 action=NegotiationAction.COUNTER_HIGH,

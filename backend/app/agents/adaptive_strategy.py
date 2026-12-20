@@ -75,13 +75,22 @@ class AdaptiveAgenticStrategy:
         nash_price = float(gt_decision.snapshot["nash_price"])
         offer_trend = memory.observed_facts.offer_trend
 
-        # 1. Immediate reservation-safe acceptance checks.
+        # 1. Tough reservation-safe acceptance checks (never fold on a discount in Round 1).
         if buyer_offer is not None and buyer_offer >= min_acceptable_price:
-            high_margin_floor = max(min_acceptable_price, target_price * 0.98)
+            surplus_to_ask = max(0.0, initial_asking_price - target_price)
+            if current_round <= 3:
+                high_margin_floor = max(min_acceptable_price, target_price + surplus_to_ask * 0.45)
+            else:
+                late_ratio = min(1.0, (current_round - 3) / max(1, max_rounds - 4))
+                target_span = max(0.0, target_price - min_acceptable_price)
+                high_margin_floor = max(
+                    min_acceptable_price,
+                    target_price - target_span * 0.55 * late_ratio,
+                )
             near_nash = (
                 bool(gt_decision.snapshot.get("zopa_exists"))
                 and buyer_offer >= nash_price
-                and current_round >= 2
+                and current_round >= 4
             )
             late_viable = (
                 current_round >= max_rounds - 1
@@ -179,25 +188,44 @@ class AdaptiveAgenticStrategy:
         posture = "CONTROLLED_CONCESSION"
         posture_reason = "Controlled Game-Theory-aligned concession."
 
-        # Opponent adaptation: high desperation / high demand -> hold firmer (ANCHOR_FIRM)
-        if current_round == 1 and buyer_desperation >= 0.65 and gt_prop.action != NegotiationAction.REJECT:
+        # Opponent adaptation: tough early-round Boulware defense & stagnant-offer pushback.
+        if current_round <= 2 and buyer_offer < current_seller_price and not has_competitor_claim:
+            firm_floor = max(min_acceptable_price, target_price)
             firm_price = compute_counter_price(
                 action=NegotiationAction.COUNTER_HIGH,
                 current_seller_price=current_seller_price,
-                buyer_offer=buyer_offer,
+                buyer_offer=max(buyer_offer, firm_floor),
                 min_acceptable_price=min_acceptable_price,
-                max_concession_per_turn=max_concession_per_turn,
+                max_concession_per_turn=min(max_concession_per_turn, 0.10),
             )
             chosen_prop = StrategicProposal(
                 action=NegotiationAction.COUNTER_HIGH,
                 proposed_price=firm_price,
                 rationale=(
-                    f"Opponent adaptation: buyer urgency/demand favors firm opening anchor at {format_inr(firm_price)}."
+                    f"Tough early-round anchoring: holding high value at {format_inr(firm_price)} "
+                    f"(demand={demand_index:.2f}, urgency={buyer_desperation:.2f})."
                 ),
-                confidence=0.86,
+                confidence=0.90,
             )
             posture = "ANCHOR_FIRM"
-            posture_reason = "High urgency/demand supports conservative initial concession."
+            posture_reason = "Early-round value defense protects seller margin against premature discounting."
+        elif (
+            offer_trend in ("stagnant", "falling")
+            and buyer_offer < target_price
+            and current_round < max_rounds - 1
+            and not has_competitor_claim
+        ):
+            chosen_prop = StrategicProposal(
+                action=NegotiationAction.REJECT,
+                proposed_price=current_seller_price,
+                rationale=(
+                    f"Stagnant/falling buyer movement ({offer_trend}); holding {format_inr(current_seller_price)} "
+                    "until buyer improves offer."
+                ),
+                confidence=0.89,
+            )
+            posture = "CREDIBLE_REFUSAL"
+            posture_reason = "Refusing unilateral concessions while buyer stalls."
         elif has_competitor_claim:
             if competition_index >= 0.55 or verified_alternatives_count > 0:
                 comp_action = (

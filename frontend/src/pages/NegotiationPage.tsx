@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowRight,
@@ -53,6 +53,7 @@ export function NegotiationPage() {
   const [inspectorTab, setInspectorTab] = useState<"trace" | "evidence" | "graph">("trace");
   const [messageInput, setMessageInput] = useState("");
   const [offerInput, setOfferInput] = useState("");
+  const autoFilledOfferRef = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -133,6 +134,7 @@ export function NegotiationPage() {
       setLastTurn(res);
       setMessageInput("");
       setOfferInput("");
+      autoFilledOfferRef.current = null;
       await loadSessionWorkspace(sessionId);
     } catch {
       setError("Failed to submit offer. Verify session is still active.");
@@ -144,8 +146,11 @@ export function NegotiationPage() {
   function applyQuickMove(text: string, amount?: number) {
     setMessageInput(text);
     if (amount !== undefined && amount > 0) {
-      setOfferInput(amount.toFixed(2));
+      const formatted = amount.toFixed(2);
+      autoFilledOfferRef.current = formatted;
+      setOfferInput(formatted);
     } else {
+      autoFilledOfferRef.current = null;
       setOfferInput("");
     }
   }
@@ -553,7 +558,10 @@ export function NegotiationPage() {
                   step="0.01"
                   min="1"
                   value={offerInput}
-                  onChange={(e) => setOfferInput(e.target.value)}
+                  onChange={(e) => {
+                    autoFilledOfferRef.current = null;
+                    setOfferInput(e.target.value);
+                  }}
                   disabled={isClosed || sending}
                   placeholder="Offer in ₹ (optional)"
                   aria-label="Numerical offer in INR"
@@ -562,7 +570,16 @@ export function NegotiationPage() {
                 <input
                   type="text"
                   value={messageInput}
-                  onChange={(e) => setMessageInput(e.target.value)}
+                  onChange={(e) => {
+                    setMessageInput(e.target.value);
+                    if (
+                      autoFilledOfferRef.current !== null &&
+                      offerInput === autoFilledOfferRef.current
+                    ) {
+                      autoFilledOfferRef.current = null;
+                      setOfferInput("");
+                    }
+                  }}
                   disabled={isClosed || sending}
                   placeholder={
                     isClosed

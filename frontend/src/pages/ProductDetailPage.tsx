@@ -41,7 +41,8 @@ const STRATEGIES: Array<{ value: StrategyType; label: string; note: string }> = 
 import { useViewerRole } from "../context/RoleContext";
 
 export function ProductDetailPage() {
-  const { account } = useViewerRole();
+  const { account, role, workspaceView } = useViewerRole();
+  const isDeveloperView = role === "developer" && workspaceView === "developer";
   const { productId } = useParams<{ productId: string }>();
   const navigate = useNavigate();
   const [product, setProduct] = useState<Product | null>(null);
@@ -66,7 +67,10 @@ export function ProductDetailPage() {
     if (!account) return navigate("/login", { state: { from: `/products/${product.id}` } });
     try {
       setSubmitting(true);
-      const session = await startNegotiation(product.id, strategy);
+      const session = await startNegotiation(
+        product.id,
+        isDeveloperView ? strategy : "agentic"
+      );
       navigate(`/negotiate/${session.session_id}`);
     } catch {
       setError("Could not launch negotiation session.");
@@ -169,26 +173,28 @@ export function ProductDetailPage() {
             </div>
           </div>
 
-          <div className="space-y-2">
-            <label htmlFor="strategy-select" className="text-xs font-semibold text-ink block">
-              Seller Strategy Mode
-            </label>
-            <select
-              id="strategy-select"
-              value={strategy}
-              onChange={(e) => setStrategy(e.target.value as StrategyType)}
-              className="w-full rounded-md border border-subtle bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
-            >
-              {STRATEGIES.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-            <p className="text-[11px] text-muted">
-              {STRATEGIES.find((s) => s.value === strategy)?.note}
-            </p>
-          </div>
+          {isDeveloperView && (
+            <div className="space-y-2">
+              <label htmlFor="strategy-select" className="text-xs font-semibold text-ink block">
+                Developer Strategy Override
+              </label>
+              <select
+                id="strategy-select"
+                value={strategy}
+                onChange={(e) => setStrategy(e.target.value as StrategyType)}
+                className="w-full rounded-md border border-subtle bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
+              >
+                {STRATEGIES.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-muted">
+                {STRATEGIES.find((s) => s.value === strategy)?.note}
+              </p>
+            </div>
+          )}
 
           <button
             type="button"

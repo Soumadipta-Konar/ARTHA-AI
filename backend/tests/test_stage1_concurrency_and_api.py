@@ -76,8 +76,9 @@ def test_idempotent_offer_submission_and_structured_errors(db_session: Session) 
     assert r1.status_code == 200
     body1 = r1.json()
     assert body1["round_number"] == 1
-    assert body1["fallback_used"] is True
-    assert body1["response_source"] == "deterministic_fallback"
+    # Internal LLM routing/fallback state is intentionally masked from buyers.
+    assert body1["fallback_used"] is False
+    assert body1["response_source"] == "assistant"
 
     # Duplicate submission with same Idempotency-Key returns identical turn without advancing round
     r2 = client.post(

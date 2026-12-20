@@ -8,35 +8,72 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
-import { fetchSessionAnalytics, fetchSessionTrace } from "../api/client";
+import {
+  fetchSession,
+  fetchSessionAnalytics,
+  fetchSessionHistory,
+  fetchSessionTrace,
+} from "../api/client";
 import { formatCurrency, MetricTile, Panel, StatusBadge } from "../components/ui";
 import { useViewerRole } from "../context/RoleContext";
-import type { NegotiationAnalytics, RoleFilteredTraceResponse } from "../types/api";
+import type {
+  NegotiationAnalytics,
+  NegotiationSession,
+  OfferHistoryItem,
+  RetrievedDocRef,
+  RoleFilteredTraceResponse,
+} from "../types/api";
 
-export function ResultsPage() {
+interface ResultsPageProps {
+  forceDeveloperView?: boolean;
+}
+
+export function ResultsPage({ forceDeveloperView = false }: ResultsPageProps) {
   const { sessionId } = useParams<{ sessionId: string }>();
-  const { role } = useViewerRole();
+  const { role, workspaceView } = useViewerRole();
+  const isDeveloperView =
+    role === "developer" && (forceDeveloperView || workspaceView === "developer");
 
   const [analytics, setAnalytics] = useState<NegotiationAnalytics | null>(null);
   const [traceData, setTraceData] = useState<RoleFilteredTraceResponse | null>(null);
+  const [buyerSession, setBuyerSession] = useState<NegotiationSession | null>(null);
+  const [buyerOffers, setBuyerOffers] = useState<OfferHistoryItem[]>([]);
+  const [buyerDocs, setBuyerDocs] = useState<RetrievedDocRef[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!sessionId) return;
     setLoading(true);
-    Promise.all([
-      fetchSessionAnalytics(sessionId),
-      fetchSessionTrace(sessionId, role).catch(() => null),
-    ])
-      .then(([data, tr]) => {
-        setAnalytics(data);
-        setTraceData(tr);
-        setError(null);
-      })
-      .catch(() => setError("Unable to load session debrief."))
-      .finally(() => setLoading(false));
-  }, [sessionId, role]);
+    if (isDeveloperView) {
+      Promise.all([
+        fetchSessionAnalytics(sessionId),
+        fetchSessionTrace(sessionId, "developer").catch(() => null),
+      ])
+        .then(([data, tr]) => {
+          setAnalytics(data);
+          setTraceData(tr);
+          setError(null);
+        })
+        .catch(() => setError("Unable to load session debrief."))
+        .finally(() => setLoading(false));
+    } else {
+      // Strictly buyer-safe endpoints (never calls developer-only /analytics).
+      Promise.all([
+        fetchSession(sessionId),
+        fetchSessionHistory(sessionId),
+        fetchSessionTrace(sessionId, "buyer").catch(() => null),
+      ])
+        .then(([sess, hist, tr]) => {
+          setBuyerSession(sess);
+          setBuyerOffers(hist.offers || []);
+          setBuyerDocs(tr?.retrieved_doc_refs || []);
+          setError(null);
+        })
+        .catch(() => setError("Unable to load transaction outcome."))
+        .finally(() => setLoading(false));
+    }
+  }, [sessionId, isDeveloperView]);
 
   if (loading) {
     return (
@@ -46,12 +83,139 @@ export function ResultsPage() {
     );
   }
 
+  if (!isDeveloperView) {
+    if (error || !buyerSession) {
+      return (
+        <div className="mx-auto max-w-5xl px-4 py-10 space-y-3">
+          <p className="text-sm text-status-danger">{error || "Outcome unavailable."}</p>
+          <Link to="/history" className="text-sm text-accent hover:underline">
+            Back to My Negotiations
+          </Link>
+        </div>
+      );
+    }
+
+    const accepted = buyerSession.status === "ACCEPTED";
+    const savings =
+      accepted && buyerSession.agreed_price !== null
+        ? Math.max(0, buyerSession.initial_asking_price - buyerSession.agreed_price)
+        : 0;
+
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-5">
+        <Panel className="p-6 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            {accepted ? (
+              <CheckCircle2 className="h-7 w-7 text-status-success shrink-0" />
+            ) : (
+              <XCircle className="h-7 w-7 text-status-danger shrink-0" />
+            )}
+            <div>
+              <h1 className="text-xl font-semibold text-ink">
+                {accepted
+                  ? "Transaction Outcome — Deal Closed"
+                  : buyerSession.status === "FAILED"
+                  ? "Transaction Outcome — No Agreement"
+                  : "Negotiation In Progress"}
+              </h1>
+              <p className="text-xs sm:text-sm text-muted">
+                {buyerSession.product_name} ({buyerSession.product_sku})
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Link
+              to={`/negotiate/${buyerSession.session_id}`}
+              className="rounded-md border border-subtle bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-elevated"
+            >
+              Back to Arena
+            </Link>
+            <Link
+              to="/history"
+              className="rounded-md bg-navy px-3.5 py-1.5 text-xs font-medium text-white"
+            >
+              My Negotiations
+            </Link>
+          </div>
+        </Panel>
+
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <MetricTile label="Initial Asking Price" value={formatCurrency(buyerSession.initial_asking_price)} />
+          <MetricTile
+            label={accepted ? "Agreed Deal Price" : "Current Quote"}
+            value={formatCurrency(buyerSession.agreed_price ?? buyerSession.current_seller_price)}
+          />
+          <MetricTile
+            label="Discount Achieved"
+            value={formatCurrency(savings)}
+          />
+          <MetricTile
+            label="Rounds Played"
+            value={`${buyerSession.current_round} / ${buyerSession.max_rounds}`}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Panel className="p-5 space-y-3 text-xs">
+            <div className="flex items-center gap-1.5 border-b border-subtle pb-2 font-semibold text-ink">
+              <Lock className="h-4 w-4 text-navy" />
+              <span>Offer Summary</span>
+            </div>
+            {buyerOffers.length === 0 ? (
+              <p className="text-muted">No offers recorded yet.</p>
+            ) : (
+              <div className="space-y-1.5">
+                {buyerOffers.map((o, idx) => (
+                  <div
+                    key={`${o.round_number}-${o.actor}-${idx}`}
+                    className="flex items-center justify-between rounded border border-subtle bg-elevated px-3 py-2"
+                  >
+                    <span>
+                      Round {o.round_number} · <span className="capitalize font-medium">{o.actor}</span>
+                    </span>
+                    <span className="font-numeric font-semibold text-ink">
+                      {formatCurrency(o.amount)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Panel>
+
+          <Panel className="p-5 space-y-3 text-xs">
+            <div className="flex items-center gap-1.5 border-b border-subtle pb-2 font-semibold text-ink">
+              <FileSearch className="h-4 w-4 text-accent" />
+              <span>Cited Product Evidence ({buyerDocs.length})</span>
+            </div>
+            {buyerDocs.length === 0 ? (
+              <p className="text-muted">No public product references were cited in this session.</p>
+            ) : (
+              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                {buyerDocs.map((doc, idx) => (
+                  <div key={idx} className="rounded border border-subtle bg-elevated p-3 space-y-1">
+                    <span className="font-semibold text-ink block">
+                      {doc.title || doc.doc_key || "Product Document"}
+                    </span>
+                    <p className="text-muted leading-relaxed">
+                      {doc.excerpt || `Section: ${doc.section || "General"}`}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Panel>
+        </div>
+      </div>
+    );
+  }
+
   if (error || !analytics) {
     return (
       <div className="mx-auto max-w-5xl px-4 py-10 space-y-3">
         <p className="text-sm text-status-danger">{error || "Results unavailable."}</p>
-        <Link to="/marketplace" className="text-sm text-accent hover:underline">
-          Back to Marketplace
+        <Link to="/developer/analytics" className="text-sm text-accent hover:underline">
+          Back to Developer Analytics
         </Link>
       </div>
     );
@@ -64,27 +228,6 @@ export function ResultsPage() {
       : 0;
   const trace = analytics.last_decision_trace || {};
   const devTrace = traceData?.decision_trace || trace;
-
-  const lessons: string[] = [];
-  if (accepted) {
-    lessons.push(
-      `Closed deal after ${analytics.current_round} round(s) with ${formatCurrency(savings)} movement below list price.`
-    );
-  } else if (analytics.status === "FAILED") {
-    lessons.push(
-      "Reached round/floor boundary without agreement; seller reservation floor remained strictly protected."
-    );
-  } else {
-    lessons.push("Session is still ACTIVE; return to Arena to submit final buyer moves.");
-  }
-  if (analytics.retrieved_documents.length > 0) {
-    lessons.push(
-      `Grounded responses using ${analytics.retrieved_documents.length} verified Hybrid RAG source excerpt(s).`
-    );
-  }
-  if (trace.was_overridden) {
-    lessons.push("Deterministic DecisionValidator intervened to prevent policy or floor violation.");
-  }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-5">
@@ -118,7 +261,7 @@ export function ResultsPage() {
             Back to Arena
           </Link>
           <Link
-            to={`/analytics/${analytics.session_id}`}
+            to={`/developer/analytics/${analytics.session_id}`}
             className="inline-flex items-center gap-1.5 rounded-md bg-navy px-3.5 py-1.5 text-xs font-medium text-white"
           >
             <BarChart3 className="h-3.5 w-3.5" /> Progression Chart
@@ -132,15 +275,7 @@ export function ResultsPage() {
           label={accepted ? "Agreed Deal Price" : "Final Seller Quote"}
           value={formatCurrency(analytics.agreed_price ?? analytics.final_or_current_price)}
         />
-        <MetricTile
-          label="Discount Achieved"
-          value={formatCurrency(savings)}
-          hint={
-            analytics.initial_asking_price > 0
-              ? `${((savings / analytics.initial_asking_price) * 100).toFixed(1)}% off initial ask`
-              : undefined
-          }
-        />
+        <MetricTile label="Discount Achieved" value={formatCurrency(savings)} />
         <MetricTile
           label="Rounds Played"
           value={`${analytics.current_round} / ${analytics.max_rounds}`}
@@ -151,12 +286,8 @@ export function ResultsPage() {
         <Panel className="p-5 space-y-3 text-xs">
           <div className="flex items-center justify-between border-b border-subtle pb-2">
             <span className="font-semibold text-ink inline-flex items-center gap-1.5">
-              {role === "buyer" ? (
-                <Lock className="h-4 w-4 text-navy" />
-              ) : (
-                <ShieldCheck className="h-4 w-4 text-accent" />
-              )}
-              {role === "developer" ? "Developer Strategy & Model Audit" : "Deal & Guardrail Summary"}
+              <ShieldCheck className="h-4 w-4 text-accent" />
+              Developer Strategy & Model Audit
             </span>
             <StatusBadge tone={trace.was_overridden ? "warning" : "success"}>
               {trace.was_overridden ? "Guardrail Clamped" : "Policy Validated"}
@@ -167,49 +298,34 @@ export function ResultsPage() {
             {String(trace.rationale || "Deterministic margin boundaries enforced across all turns.")}
           </p>
 
-          {role === "developer" ? (
-            <dl className="grid grid-cols-2 gap-2.5 pt-1">
-              <div className="rounded border border-subtle bg-elevated p-2.5">
-                <dt className="text-muted">Validated Action</dt>
-                <dd className="font-numeric font-semibold text-ink">
-                  {String(devTrace.validated_action || "—")}
-                </dd>
-              </div>
-              <div className="rounded border border-subtle bg-elevated p-2.5">
-                <dt className="text-muted">LLM Provider / Model</dt>
-                <dd className="font-numeric text-ink">
-                  {String(devTrace.llm_provider || "fallback")} ({String(devTrace.llm_model || "template")})
-                </dd>
-              </div>
-              <div className="rounded border border-subtle bg-elevated p-2.5">
-                <dt className="text-muted">Nash Bargaining Ref</dt>
-                <dd className="font-numeric font-semibold text-ink">
-                  {devTrace.game_theory?.nash_price
-                    ? formatCurrency(Number(devTrace.game_theory.nash_price))
-                    : "n/a"}
-                </dd>
-              </div>
-              <div className="rounded border border-subtle bg-elevated p-2.5">
-                <dt className="text-muted">RL Policy Used</dt>
-                <dd className="font-numeric font-semibold text-ink">
-                  {devTrace.rl_inference?.rl_used ? "Yes" : "Fallback / Advisory"}
-                </dd>
-              </div>
-            </dl>
-          ) : (
-            <div className="rounded border border-subtle bg-elevated p-3 text-muted">
-              Buyer View displays verified outcomes and cited specifications while protecting internal pricing constraints.
+          <dl className="grid grid-cols-2 gap-2.5 pt-1">
+            <div className="rounded border border-subtle bg-elevated p-2.5">
+              <dt className="text-muted">Validated Action</dt>
+              <dd className="font-numeric font-semibold text-ink">
+                {String(devTrace.validated_action || "—")}
+              </dd>
             </div>
-          )}
-
-          <div className="pt-2 border-t border-subtle space-y-1">
-            <p className="font-semibold text-ink">Negotiation Takeaways</p>
-            <ul className="list-disc list-inside space-y-1 text-muted">
-              {lessons.map((l, idx) => (
-                <li key={idx}>{l}</li>
-              ))}
-            </ul>
-          </div>
+            <div className="rounded border border-subtle bg-elevated p-2.5">
+              <dt className="text-muted">LLM Provider / Model</dt>
+              <dd className="font-numeric text-ink">
+                {String(devTrace.llm_provider || "fallback")} ({String(devTrace.llm_model || "template")})
+              </dd>
+            </div>
+            <div className="rounded border border-subtle bg-elevated p-2.5">
+              <dt className="text-muted">Nash Bargaining Ref</dt>
+              <dd className="font-numeric font-semibold text-ink">
+                {devTrace.game_theory?.nash_price
+                  ? formatCurrency(Number(devTrace.game_theory.nash_price))
+                  : "n/a"}
+              </dd>
+            </div>
+            <div className="rounded border border-subtle bg-elevated p-2.5">
+              <dt className="text-muted">RL Policy Used</dt>
+              <dd className="font-numeric font-semibold text-ink">
+                {devTrace.rl_inference?.rl_used ? "Yes" : "Fallback / Advisory"}
+              </dd>
+            </div>
+          </dl>
         </Panel>
 
         <Panel className="p-5 space-y-3 text-xs">

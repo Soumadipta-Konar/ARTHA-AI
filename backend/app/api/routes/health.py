@@ -1,11 +1,12 @@
-"""System health check API route."""
+"""System health check API routes (minimal public liveness; developer-only diagnostics)."""
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_graph_client, get_llm_router, get_rl_agent
-from app.api.schemas.product import HealthResponse
+from app.api.routes.auth import developer
+from app.api.schemas.product import HealthResponse, PublicHealthResponse
 from app.core.config import Settings, get_settings
 from app.database.db import get_db
 from app.database.models import DocumentChunk, Product
@@ -25,6 +26,24 @@ def health_check(
     llm_router: LLMProviderRouter = Depends(get_llm_router),
 ) -> HealthResponse:
     """Verify database connectivity, seeded products, RAG chunks, and RL/LLM status."""
+    return health_details(
+        db=db,
+        settings=settings,
+        rl_agent=rl_agent,
+        graph_client=graph_client,
+        llm_router=llm_router,
+    )
+
+
+@router.get("/health/details", response_model=HealthResponse, dependencies=[Depends(developer)])
+def health_details(
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    rl_agent: RLNegotiationAgent = Depends(get_rl_agent),
+    graph_client: Neo4jGraphClient = Depends(get_graph_client),
+    llm_router: LLMProviderRouter = Depends(get_llm_router),
+) -> HealthResponse:
+    """Verify database, RAG chunks, RL policy, LLM providers, and graph status (developer only)."""
     db_connected = False
     products_count = 0
     chunks_count = 0
@@ -71,3 +90,4 @@ def health_check(
             else "Running PostgreSQL + pgvector mode"
         ),
     )
+

@@ -77,7 +77,7 @@ export function AnalyticsPage() {
           </p>
         </div>
         <Link
-          to="/strategy-lab"
+          to="/developer/strategy-lab"
           className="rounded-md border border-subtle bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-elevated"
         >
           Open Strategy Lab Benchmarks →
@@ -106,7 +106,7 @@ export function AnalyticsPage() {
               </p>
             </div>
             <Link
-              to={`/results/${sessionAnalytics.session_id}`}
+              to={`/developer/results/${sessionAnalytics.session_id}`}
               className="text-xs font-medium text-accent hover:underline"
             >
               Open Post-Negotiation Debrief →
@@ -276,13 +276,13 @@ export function AnalyticsPage() {
                       Arena
                     </Link>
                     <Link
-                      to={`/results/${s.session_id}`}
+                      to={`/developer/results/${s.session_id}`}
                       className="text-ink hover:underline"
                     >
                       Debrief
                     </Link>
                     <Link
-                      to={`/analytics/${s.session_id}`}
+                      to={`/developer/analytics/${s.session_id}`}
                       className="text-muted hover:text-ink"
                     >
                       Chart

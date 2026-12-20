@@ -1,5 +1,6 @@
 import axios from "axios";
 import type {
+  AccountProfile,
   GraphHealthResponse,
   GraphSubgraphResponse,
   HealthStatus,
@@ -28,6 +29,26 @@ export const apiClient = axios.create({
 
 export async function fetchHealth(): Promise<HealthStatus> {
   const { data } = await apiClient.get<HealthStatus>("/health");
+  return data;
+}
+
+export async function fetchHealthDetails(): Promise<HealthStatus> {
+  const { data } = await apiClient.get<HealthStatus>("/health/details");
+  return data;
+}
+
+export async function fetchCurrentAccount(): Promise<AccountProfile> {
+  const { data } = await apiClient.get<AccountProfile>("/auth/me");
+  return data;
+}
+
+export async function googleSignIn(
+  credential: string
+): Promise<AccountProfile & { token: string }> {
+  const { data } = await apiClient.post<AccountProfile & { token: string }>(
+    "/auth/google",
+    { credential }
+  );
   return data;
 }
 

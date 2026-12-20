@@ -36,7 +36,8 @@ import type {
 export function NegotiationPage() {
   const { sessionId } = useParams<{ sessionId?: string }>();
   const navigate = useNavigate();
-  const { role } = useViewerRole();
+  const { role, workspaceView } = useViewerRole();
+  const isDeveloperView = role === "developer" && workspaceView === "developer";
 
   const [session, setSession] = useState<NegotiationSession | null>(null);
   const [product, setProduct] = useState<Product | null>(null);
@@ -61,7 +62,7 @@ export function NegotiationPage() {
       const [sess, hist, tr] = await Promise.all([
         fetchSession(id),
         fetchSessionHistory(id),
-        fetchSessionTrace(id, role).catch(() => null),
+        fetchSessionTrace(id, isDeveloperView ? "developer" : "buyer").catch(() => null),
       ]);
       setSession(sess);
       setMessages(hist.messages);
@@ -93,10 +94,10 @@ export function NegotiationPage() {
 
   useEffect(() => {
     if (!sessionId) return;
-    fetchSessionTrace(sessionId, role)
+    fetchSessionTrace(sessionId, isDeveloperView ? "developer" : "buyer")
       .then(setTrace)
       .catch(() => {});
-  }, [role, sessionId]);
+  }, [isDeveloperView, sessionId]);
 
   async function handleStartFromLobby(productId: string) {
     try {
@@ -187,7 +188,10 @@ export function NegotiationPage() {
                       <span className="font-numeric text-muted">({item.product_sku})</span>
                     </p>
                     <p className="text-muted">
-                      Strategy: <span className="text-ink font-medium">{item.active_strategy}</span> · Round{" "}
+                      {isDeveloperView && (
+                        <>Strategy: <span className="text-ink font-medium">{item.active_strategy}</span> · </>
+                      )}
+                      Round{" "}
                       <span className="font-numeric">
                         {item.current_round}/{item.max_rounds}
                       </span>{" "}
@@ -278,7 +282,9 @@ export function NegotiationPage() {
         <div className="flex flex-wrap items-center gap-2.5">
           <StatusBadge tone="navy">{session.product_sku}</StatusBadge>
           <h1 className="text-sm sm:text-base font-semibold text-ink">{session.product_name}</h1>
-          <span className="text-xs text-muted">· Strategy: {session.active_strategy}</span>
+          {isDeveloperView && (
+            <span className="text-xs text-muted">· Strategy: {session.active_strategy}</span>
+          )}
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -296,15 +302,15 @@ export function NegotiationPage() {
           <span className="font-numeric text-xs text-muted">
             Round {session.current_round} / {session.max_rounds}
           </span>
-          {lastTurn?.fallback_used && (
+          {isDeveloperView && lastTurn?.fallback_used && (
             <StatusBadge tone="warning">Offline Fallback</StatusBadge>
           )}
-          {role === "developer" && <Link
-            to={`/results/${session.session_id}`}
+          <Link
+            to={isDeveloperView ? `/developer/results/${session.session_id}` : `/results/${session.session_id}`}
             className="rounded-md border border-subtle bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-elevated"
           >
-            Post-Game Debrief
-          </Link>}
+            {isDeveloperView ? "Post-Game Debrief" : "Outcome"}
+          </Link>
         </div>
       </Panel>
 
@@ -398,7 +404,7 @@ export function NegotiationPage() {
           <Panel className="flex flex-col h-[640px] overflow-hidden">
             <div className="border-b border-subtle px-4 py-2.5 flex items-center justify-between bg-elevated">
               <span className="text-xs font-semibold text-ink">Negotiation Thread</span>
-              {lastTurn && (
+              {isDeveloperView && lastTurn && (
                 <span className="font-numeric text-[11px] text-muted">
                   Last Action: {lastTurn.seller_action}
                 </span>
@@ -456,12 +462,12 @@ export function NegotiationPage() {
                       {formatCurrency(session.agreed_price)}
                     </span>
                   </div>
-                  {role === "developer" && <Link
-                    to={`/results/${session.session_id}`}
+                  <Link
+                    to={isDeveloperView ? `/developer/results/${session.session_id}` : `/results/${session.session_id}`}
                     className="font-medium text-accent hover:underline"
                   >
-                    Open Debrief →
-                  </Link>}
+                    {isDeveloperView ? "Open Debrief →" : "View Outcome →"}
+                  </Link>
                 </div>
               )}
 
@@ -471,12 +477,12 @@ export function NegotiationPage() {
                     <XCircle className="h-4 w-4" />
                     Negotiation ended without agreement.
                   </div>
-                  {role === "developer" && <Link
-                    to={`/results/${session.session_id}`}
+                  <Link
+                    to={isDeveloperView ? `/developer/results/${session.session_id}` : `/results/${session.session_id}`}
                     className="font-medium text-accent hover:underline"
                   >
-                    Open Debrief →
-                  </Link>}
+                    {isDeveloperView ? "Open Debrief →" : "View Outcome →"}
+                  </Link>
                 </div>
               )}
             </div>
@@ -569,26 +575,56 @@ export function NegotiationPage() {
           </Panel>
         </section>
 
-        {/* RIGHT COLUMN: Role-Isolated Agent Trace, Evidence & Graph Inspector */}
+        {/* RIGHT COLUMN: Public Product Evidence (buyers) OR Developer Trace Inspector */}
         <aside className="lg:col-span-4 space-y-3">
+          {!isDeveloperView ? (
+            <Panel className="overflow-hidden">
+              <div className="border-b border-subtle bg-elevated px-3.5 py-2.5 flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                  <Lock className="h-3.5 w-3.5 text-navy" />
+                  <span>Public Product Evidence</span>
+                </div>
+                <StatusBadge tone="neutral">Buyer Safe</StatusBadge>
+              </div>
+              <div className="p-4 text-xs space-y-3 max-h-[550px] overflow-y-auto">
+                <div className="rounded-md border border-subtle bg-elevated p-3 space-y-1">
+                  <div className="flex items-center gap-1.5 font-medium text-ink">
+                    <ShieldCheck className="h-3.5 w-3.5 text-status-success" />
+                    Verified Listing Terms
+                  </div>
+                  <p className="text-[11px] text-muted">
+                    Citations below come from public product specifications and warranty documentation.
+                  </p>
+                </div>
+                {retrievedRefs.length === 0 ? (
+                  <p className="text-muted">
+                    Ask a question about specifications or warranty terms to see cited product evidence here.
+                  </p>
+                ) : (
+                  retrievedRefs.map((ref, idx) => (
+                    <div key={idx} className="rounded-md border border-subtle bg-elevated p-3 space-y-1">
+                      <span className="font-semibold text-ink block">
+                        {ref.title || ref.doc_key || `Product Reference ${idx + 1}`}
+                      </span>
+                      {ref.section && (
+                        <p className="text-[11px] text-muted">Section: {ref.section}</p>
+                      )}
+                      {ref.excerpt && (
+                        <p className="text-xs text-ink leading-relaxed">{ref.excerpt}</p>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </Panel>
+          ) : (
           <Panel className="overflow-hidden">
             <div className="border-b border-subtle bg-elevated px-3.5 py-2.5 flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                {role === "buyer" ? (
-                  <>
-                    <Lock className="h-3.5 w-3.5 text-navy" />
-                    <span>Public Verification Inspector</span>
-                  </>
-                ) : (
-                  <>
-                    <Cpu className="h-3.5 w-3.5 text-accent" />
-                    <span>Developer Trace Inspector</span>
-                  </>
-                )}
+                <Cpu className="h-3.5 w-3.5 text-accent" />
+                <span>Developer Trace Inspector</span>
               </div>
-              <StatusBadge tone={role === "developer" ? "blue" : "neutral"}>
-                {role === "developer" ? "Developer" : "Buyer Safe"}
-              </StatusBadge>
+              <StatusBadge tone="blue">Developer</StatusBadge>
             </div>
 
             <div className="flex border-b border-subtle text-xs">
@@ -630,28 +666,7 @@ export function NegotiationPage() {
                     </p>
                   </div>
 
-                  {role === "buyer" ? (
-                    <dl className="space-y-2">
-                      <div className="flex justify-between border-b border-subtle pb-1.5">
-                        <dt className="text-muted">Strategy Category</dt>
-                        <dd className="font-medium text-ink">{session.active_strategy}</dd>
-                      </div>
-                      <div className="flex justify-between border-b border-subtle pb-1.5">
-                        <dt className="text-muted">Response Source</dt>
-                        <dd className="font-numeric text-ink">
-                          {trace?.response_source || lastTurn?.response_source || "pending"}
-                        </dd>
-                      </div>
-                      <div className="flex justify-between border-b border-subtle pb-1.5">
-                        <dt className="text-muted">Graph Backend</dt>
-                        <dd className="font-numeric text-ink">{trace?.graph_backend || "snapshot"}</dd>
-                      </div>
-                      <div className="flex justify-between">
-                        <dt className="text-muted">Public Sources Cited</dt>
-                        <dd className="font-numeric text-ink">{retrievedRefs.length}</dd>
-                      </div>
-                    </dl>
-                  ) : devTrace ? (
+                  {devTrace ? (
                     <div className="space-y-3">
                       <dl className="space-y-1.5">
                         <div className="flex justify-between border-b border-subtle pb-1">
@@ -764,7 +779,7 @@ export function NegotiationPage() {
                     <div className="space-y-2 text-muted">
                       <p>No Knowledge Graph hops triggered on this turn yet.</p>
                       <Link
-                        to="/graph"
+                        to="/developer/graph"
                         className="inline-flex items-center gap-1 text-accent hover:underline"
                       >
                         <GitBranch className="h-3.5 w-3.5" /> Open Full Knowledge Graph Explorer →
@@ -785,6 +800,7 @@ export function NegotiationPage() {
               )}
             </div>
           </Panel>
+          )}
         </aside>
       </div>
     </div>

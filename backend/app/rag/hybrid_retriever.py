@@ -5,9 +5,12 @@ from typing import List, Optional
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.rag.dense_retriever import DenseRetriever, RetrievalFilters, RetrievedChunk
 from app.rag.fusion import reciprocal_rank_fusion
 from app.rag.sparse_retriever import SparseRetriever
+
+logger = get_logger(__name__)
 
 
 class HybridRetriever:
@@ -45,12 +48,16 @@ class HybridRetriever:
         if not query.strip() or top_k <= 0:
             return []
 
-        dense_hits = self.dense_retriever.retrieve(
-            db,
-            query=query,
-            top_k=max(self.top_k_dense, top_k),
-            filters=filters,
-        )
+        try:
+            dense_hits = self.dense_retriever.retrieve(
+                db,
+                query=query,
+                top_k=max(self.top_k_dense, top_k),
+                filters=filters,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Dense retrieval unavailable (%s); falling back to sparse BM25/FTS.", exc)
+            dense_hits = []
         sparse_hits = self.sparse_retriever.retrieve(
             db,
             query=query,

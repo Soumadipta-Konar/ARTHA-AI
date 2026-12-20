@@ -136,8 +136,25 @@ export function NegotiationPage() {
       setOfferInput("");
       autoFilledOfferRef.current = null;
       await loadSessionWorkspace(sessionId);
-    } catch {
-      setError("Failed to submit offer. Verify session is still active.");
+    } catch (err: unknown) {
+      const maybeAxios = err as {
+        code?: string;
+        response?: { status?: number; data?: { detail?: string } };
+      };
+      const statusCode = maybeAxios?.response?.status;
+      const detail = maybeAxios?.response?.data?.detail;
+      if (statusCode === 401) {
+        setError("Session expired — please sign in again.");
+      } else if (statusCode === 409) {
+        setError(detail || "Session closed or updated concurrently. Refreshing...");
+        await loadSessionWorkspace(sessionId);
+      } else if (maybeAxios?.code === "ECONNABORTED") {
+        setError("Request timed out waiting for the server. Please retry.");
+      } else if (detail) {
+        setError(detail);
+      } else {
+        setError("Failed to submit offer. Verify session is still active.");
+      }
     } finally {
       setSending(false);
     }

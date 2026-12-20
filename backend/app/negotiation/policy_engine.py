@@ -86,9 +86,10 @@ _COMPETITOR_RE = re.compile(
     re.I,
 )
 _SPEC_QUESTION_RE = re.compile(
-    r"\?|\b(?:spec|specs|specification|warranty|guarantee|sla|delivery|bandwidth|latency|"
-    r"qubits?|ram|battery|zoom|power|shielding|cooling|certif|compatible|compatibility|"
-    r"how\s+does|what\s+is|tell\s+me\s+about|features?)\b",
+    r"\b(?:spec|specs|specification|specifications|warranty|guarantee|sla|slas|delivery|"
+    r"compliance|bandwidth|latency|qubits?|ram|battery|zoom|power|shielding|cooling|"
+    r"certification|certif\w*|compatible|compatibility|features?|details|technical|"
+    r"cold-swap|replacement|escrow)\b",
     re.I,
 )
 _ACCEPT_RE = re.compile(
@@ -110,7 +111,8 @@ _CURRENCY_SUFFIX_RE = re.compile(
     re.I,
 )
 _OFFER_PHRASE_RE = re.compile(
-    r"(?:\boffer|\baccept|\bclose(?:\s+today)?\s+at|\bpay|\bquoted|\bmatch(?:\s+it\s+at)?|\bmax(?:imum)?|\bbudget)"
+    r"(?:\boffer|\baccept|\bclose(?:\s+today)?\s+at|\bpay|\bquoted|\bmatch(?:\s+it\s+at)?|\bmax(?:imum)?|\bbudget"
+    r"|\bcan\s+do|\bwill\s+do|\bstill|\bhow\s+about|\bwhat\s+about|\bgive|\btake|\baround)"
     r"\D{0,15}(?<![a-zA-Z0-9-])(" + AMOUNT_PATTERN + r")(?!\d|[.,]\d|\s*%)",
     re.I,
 )
@@ -119,6 +121,12 @@ _TRAILING_MODIFIER_RE = re.compile(
     re.I,
 )
 _STANDALONE_AMOUNT_RE = re.compile(r"^\s*(" + AMOUNT_PATTERN + r")\s*$")
+_BARE_PRICE_RE = re.compile(
+    r"(?<![a-zA-Z0-9-])("
+    + AMOUNT_PATTERN
+    + r")(?!\d|[.,]\d|\s*(?:%|units?|days?|weeks?|months?|years?|hours?|mins?|minutes?|ms|s\b|gb|tb|tbps|ghz|mhz|khz|hz|mw|w\b|db|bits?|gbps|grams?|g\b|-day))",
+    re.I,
+)
 
 _WORD_UNITS = {
     "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
@@ -252,6 +260,13 @@ def parse_offer(
 
     if amount is None:
         amount = _extract_word_number(stripped)
+
+    if amount is None:
+        for bare_match in _BARE_PRICE_RE.finditer(stripped):
+            candidate = _parse_decimal(bare_match.group(1))
+            if candidate is not None and candidate >= Decimal("50"):
+                amount = candidate
+                break
 
     if amount is None and llm_extract_fn is not None:
         raw_llm = llm_extract_fn(stripped)

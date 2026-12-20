@@ -292,3 +292,27 @@ def test_ci_no_hardcoded_floor_or_price_in_engine_or_prompts() -> None:
         content = path.read_text(encoding="utf-8")
         for literal in forbidden_literals:
             assert literal not in content, f"Forbidden hardcoded price literal {literal} in {path}"
+
+
+def test_round1_8pct_discount_does_not_immediately_surrender(db_session: Session) -> None:
+    """Clicking Counter -8% (₹5,395.80) on Round 1 must counter rather than fold on turn 1."""
+    seed_database(db_session)
+    product = db_session.scalar(select(Product).where(Product.sku == "BIO-ADREN-S3"))
+    assert product is not None
+
+    engine = NegotiationEngine(
+        seller_agent=SellerAgent(),
+        response_generator=ResponseGenerator(llm_call_fn=None),
+    )
+    session = engine.start_negotiation(db_session, product_id=product.id, strategy="agentic")
+
+    r1 = engine.process_turn(
+        db_session,
+        session_id=session.id,
+        buyer_message="Could we close today at ₹5,395.80?",
+        buyer_offer=5395.80,
+    )
+    assert r1.status == "ACTIVE"
+    assert r1.seller_action != "ACCEPT"
+    assert 5395.80 < r1.seller_price < float(product.list_asking_price)
+    assert r1.retrieved_doc_refs == []

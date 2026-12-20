@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.currency import format_inr
+from app.agents.intent_classifier import SPEC_KEYWORD_RE
 from app.agents.memory import load_strategic_memory, update_strategic_memory
 from app.core.exceptions import SessionClosedError, ValidationDomainError
 from app.core.logging import get_logger, get_trace_id
@@ -215,9 +216,12 @@ class NegotiationEngine:
         ):
             reason_code = "FINAL_OFFER_AT_FLOOR"
 
-        is_spec_question = parsed_offer.intent == "spec_question"
-        expose_refs = is_spec_question or (
-            decision.session_status == "ACTIVE" and parsed_offer.intent == "competitor_claim"
+        has_spec_query = parsed_offer.intent == "spec_question" or bool(SPEC_KEYWORD_RE.search(cleaned_message))
+        is_spec_question = has_spec_query and parsed_offer.intent != "competitor_claim"
+        expose_refs = (
+            is_spec_question
+            or (decision.session_status == "ACTIVE" and parsed_offer.intent == "competitor_claim")
+            or extra_trace.get("intent") == "PRODUCT_QUESTION"
         )
         reply_meta = self._generate_reply_with_metadata(
             bundle=bundle,

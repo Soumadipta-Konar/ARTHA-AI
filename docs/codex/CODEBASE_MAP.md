@@ -1,5 +1,7 @@
 # ARTHA AI codebase map
 
+The [commercial ablation](NEGOTIATION_ABLATION.md) uses backend/scripts/negotiation_ablation.py, ablation_cases.py and ablation_model.py. Fixture and adapter ownership stays within evaluation.
+
 Paths below are relative to the repository root. Start with README.md for the demo, docs/architecture.md and docs/graphrag_ontology.md for design, and the local .ai-workspace checklist for historical intent. Use TECHNICAL_AUDIT.md for current evidence.
 
 ## Follow an offer

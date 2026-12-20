@@ -1,5 +1,7 @@
 # Human action register
 
+HA-004 · Optional local instruction checkpoint for [ablation](NEGOTIATION_ABLATION.md). Dependency B/C only. Deferred by user decision to use existing resources and leave model results pending. No downloads or paid calls authorized. Verification requires measured model rows with usage and checkpoint hashes.
+
 Updated 20 December 2026 IST. No new accounts or keys are requested.
 
 | ID | Required human action | Priority | Dependency | Status | Verification |

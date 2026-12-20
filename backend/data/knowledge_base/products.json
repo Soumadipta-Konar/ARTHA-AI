@@ -1,0 +1,86 @@
+[
+  {
+    "product_id": "CYB-NEURO-X9",
+    "name": "Kuroshio NeuroLink X9 Cortex Bridge",
+    "category": "Neuralware",
+    "specifications": {
+      "bandwidth_tbps": 4.8,
+      "latency_ms": 0.4,
+      "interface": "Optical Synaptic Bus v4",
+      "shielding": "EMP-Hardened Faraday Ceramic",
+      "firmware": "ZeroTrace OS 9.2"
+    },
+    "market_price": 4200.0,
+    "description": "Military-grade sub-millisecond neural interface bridge engineered for high-frequency cyberdeck operators and encrypted black-net telemetry."
+  },
+  {
+    "product_id": "DECK-PHANTOM-V4",
+    "name": "Spectre Phantom-V4 ICEbreaker Deck",
+    "category": "Cyberdecks",
+    "specifications": {
+      "ram_gb": 128,
+      "qubits": 64,
+      "clock_ghz": 9.6,
+      "cooling": "Closed-Loop Cryo-Microfluidics",
+      "ports": "4x DarkFiber QSFP, 2x Neural Direct"
+    },
+    "market_price": 6800.0,
+    "description": "Custom-flashed stealth cyberdeck featuring 64-qubit coprocessing cores and hardware-level MAC/signature randomization for hostile intrusion environments."
+  },
+  {
+    "product_id": "OPT-KITSUNE-77",
+    "name": "Kitsune-77 Thermal-Spectral Ocular Array",
+    "category": "Optics",
+    "specifications": {
+      "resolution": "16K Retinal Micro-OLED",
+      "spectrum": "UV / Visible / LWIR Thermal",
+      "zoom": "40x Optical + AI Stabilization",
+      "power_draw_mw": 85,
+      "hud_overlay": "Real-time Ballistic & Biometric"
+    },
+    "market_price": 2950.0,
+    "description": "Low-profile synthetic ocular replacement providing multi-spectral night vision, micro-expression telemetry, and zero external IR signature."
+  },
+  {
+    "product_id": "STL-GHOST-M2",
+    "name": "Mirage Ghost-M2 RF Cloak Transponder",
+    "category": "Stealth Hardware",
+    "specifications": {
+      "frequency_range_ghz": "0.1 - 110",
+      "attenuation_db": 58,
+      "battery_hours": 72,
+      "weight_grams": 140,
+      "form_factor": "Subdermal / Pocket Node"
+    },
+    "market_price": 1850.0,
+    "description": "Active phase-canceling RF and biometric beacon scrambler designed to mask personal hardware signatures across corporate surveillance grids."
+  },
+  {
+    "product_id": "QNT-VAULT-512",
+    "name": "Aegis Q-Vault 512 Hardware Key Module",
+    "category": "Quantum Crypto",
+    "specifications": {
+      "entropy_source": "Vacuum Fluctuation QRNG",
+      "key_size_bits": 512,
+      "tamper_response": "Active Acidic Die-Zeroization",
+      "throughput_gbps": 40,
+      "certification": "Off-Grid Sovereign Grade"
+    },
+    "market_price": 3400.0,
+    "description": "Tamper-proof post-quantum cryptographic hardware vault built for anonymous escrow settlements and cold storage of high-value data shards."
+  },
+  {
+    "product_id": "BIO-ADREN-S3",
+    "name": "Valkyrie Adren-S3 Reflex Regulator",
+    "category": "Bio-Mods",
+    "specifications": {
+      "reaction_boost_pct": 38,
+      "toxin_filter": "Dual Hepatic Nanomesh",
+      "cycle_cooldown_min": 12,
+      "compatibility": "Universal Endocrine Type-A/B",
+      "warranty_months": 24
+    },
+    "market_price": 5100.0,
+    "description": "Closed-loop synthetic adrenal and neuro-reflex regulator calibrated to prevent synaptic burnout under extreme tactical stress."
+  }
+]

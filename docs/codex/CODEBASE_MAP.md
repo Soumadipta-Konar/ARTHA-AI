@@ -34,3 +34,12 @@ From backend run `python -m scripts.compare_rl` first and inspect the smoke resu
 ### Original audit method
 
 Use a fresh scratch root with a copy of backend/app, scripts, tests, data and pyproject.toml under backend. Omit private configuration and existing databases. Use an installed backend interpreter, a clean process environment, DATABASE_URL=sqlite:///audit.db, LLM_OFFLINE_MODE=true, PREWARM_RAG_MODELS=false, HF_HUB_OFFLINE=1 and no Neo4j credentials. From that backend run `python -m pytest tests -q` and `python scripts/run_stage7_benchmark.py --episodes-per-seed 8` without --save. From frontend with dependencies installed run `npm run test`, `npx --no-install tsc --noEmit` and `npx --no-install vite build --outDir ../.venv/audit-dist` using a fresh output directory.
+
+
+## Local business prototype
+
+Business implementation is isolated in backend/app/business and frontend/src/features/business.
+See docs/BUSINESS_LOCAL.md (from repository root) for commands, policy assumptions and pending integration.
+Synthetic ledger, commercial previews, authorized API factory and local stdio MCP are implemented.
+Shared authentication and routing remain owned by AGY. The production business placeholder is unchanged.
+No production migration, Git staging, commit, push or deployment was performed.

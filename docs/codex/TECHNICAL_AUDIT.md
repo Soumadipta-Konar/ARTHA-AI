@@ -37,3 +37,12 @@ Model listings do not verify model-specific generation, output schemas or quota.
 3. **Evaluation validity.** q_learning.py uses a single table and max bootstrap. No Double Q trainer found. rl_agent.py falls back for unseen states. Track coverage to distinguish learned behavior from rules. The stored policy reports 6,000 episodes. Stage 7 still prints dollar signs alongside ongoing INR changes. Currency units require explicit provenance.
 4. **Integration coverage.** CI runs Playwright with continue-on-error and no server startup in the frontend job. The spec expects a running UI. Real browser flows, accessibility, mobile layout, live generation, graph traversal and full PostgreSQL retrieval remain unverified. Cached RAG reports are historical.
 5. **Operational limits.** CreditGuard tracks process-local usage. Multiple workers or restarts need separate accounting before relying on it as a spending cap. Keep offline mode for routine verification.
+
+
+## Local business prototype
+
+Business implementation is isolated in backend/app/business and frontend/src/features/business.
+See docs/BUSINESS_LOCAL.md (from repository root) for commands, policy assumptions and pending integration.
+Synthetic ledger, commercial previews, authorized API factory and local stdio MCP are implemented.
+Shared authentication and routing remain owned by AGY. The production business placeholder is unchanged.
+No production migration, Git staging, commit, push or deployment was performed.

@@ -11,3 +11,12 @@ Updated 20 December 2026 IST. No new accounts or keys are requested.
 | HA-003 | Choose session visibility | Required | Account access | Verified | User selected C and developer-only analytics. Two buyers and a developer tested with separate clients. |
 
 The response cited HA-009. No HA-009 was registered, and C plus developer-only analytics uniquely matches HA-003. See the matrix in IMPLEMENTATION_PLAN.md. No open human actions for local verification. No hosted provisioning or publication was authorized.
+
+
+## Local business prototype
+
+Business implementation is isolated in backend/app/business and frontend/src/features/business.
+See docs/BUSINESS_LOCAL.md (from repository root) for commands, policy assumptions and pending integration.
+Synthetic ledger, commercial previews, authorized API factory and local stdio MCP are implemented.
+Shared authentication and routing remain owned by AGY. The production business placeholder is unchanged.
+No production migration, Git staging, commit, push or deployment was performed.

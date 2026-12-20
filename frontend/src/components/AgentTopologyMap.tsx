@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { prefersReducedMotion, LiveBar } from "./motion";
+import { prefersReducedMotion, LiveBar } from "../animations/motion";
 import { Panel } from "./ui";
 
 type Status = "ok" | "warn" | "crit";

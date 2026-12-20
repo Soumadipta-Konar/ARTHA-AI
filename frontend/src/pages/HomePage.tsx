@@ -14,7 +14,7 @@ import { fetchHealth, fetchPlatformAnalytics } from "../api/client";
 import { formatCurrency, MetricTile, Panel, StatusBadge } from "../components/ui";
 import { NetworkBackdrop } from "../components/NetworkBackdrop";
 import { AgentTopologyMap } from "../components/AgentTopologyMap";
-import { Reveal } from "../components/motion";
+import { Reveal } from "../animations/motion";
 import type { HealthStatus, PlatformAnalytics } from "../types/api";
 
 import { useViewerRole } from "../context/RoleContext";

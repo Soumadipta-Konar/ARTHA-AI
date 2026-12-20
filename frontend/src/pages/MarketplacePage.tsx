@@ -75,7 +75,7 @@ export function MarketplacePage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 space-y-5">
+    <div className="marketplace-page mx-auto max-w-[1440px] px-4 py-8 sm:px-6 space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-ink">Product Marketplace</h1>
@@ -236,7 +236,7 @@ export function MarketplacePage() {
             const specEntries = Object.entries(product.specifications).slice(0, 3);
 
             return (
-              <Panel key={product.id} className="p-5 flex flex-col justify-between gap-4">
+              <Panel key={product.id} className="catalog-card panel-interactive p-5 flex flex-col justify-between gap-4">
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-numeric text-[11px] font-medium text-muted">

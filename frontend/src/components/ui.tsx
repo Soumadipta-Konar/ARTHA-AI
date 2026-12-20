@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CountUp } from "./motion";
+import { CountUp } from "../animations/motion";
 
 export function Panel({
   children,

@@ -121,7 +121,7 @@ export function ObservatoryPage() {
   const devTrace = trace?.decision_trace;
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 space-y-4">
+    <div className="observatory-page mx-auto max-w-[1440px] px-4 py-6 sm:px-6 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-ink">Agent Observatory</h1>

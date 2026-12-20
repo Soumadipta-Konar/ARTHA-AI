@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { prefersReducedMotion } from "./motion";
+import { prefersReducedMotion } from "../animations/motion";
 
 type P = { x: number; y: number; vx: number; vy: number; r: number; hub: boolean; ph: number };
 type Pulse = { a: number; b: number; t: number; sp: number };

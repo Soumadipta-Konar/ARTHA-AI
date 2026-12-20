@@ -12,7 +12,7 @@
 
 /* Page atmosphere stays behind content and uses only low-contrast brand colors. */
 .marketplace-page, .arena-page, .graph-page, .observatory-page, .strategy-page { position: relative; isolation: isolate; }
-.marketplace-page::before, .marketplace-page::after, .arena-page::before, .arena-page::after, .graph-page::before, .graph-page::after, .observatory-page::before, .observatory-page::after, .strategy-page::before, .strategy-page::after { content: ""; position: absolute; z-index: 0; pointer-events: none; inset: -1.5rem -1rem auto; height: min(66vh, 560px); border-radius: 2rem; }
+.marketplace-page::before, .marketplace-page::after, .arena-page::before, .arena-page::after, .graph-page::before, .graph-page::after, .observatory-page::before, .observatory-page::after, .strategy-page::before, .strategy-page::after { content: ""; position: absolute; z-index: 0; pointer-events: none; inset: -1.5rem 0 auto; height: min(66vh, 560px); border-radius: 2rem; }
 .marketplace-page > *, .arena-page > *, .graph-page > *, .observatory-page > *, .strategy-page > * { position: relative; z-index: 1; }
 .ambient-page::before { opacity: .58; filter: blur(2px); animation: ambientDrift 16s ease-in-out infinite; }
 .ambient-page::after { opacity: .22; background-size: 42px 42px; mask-image: linear-gradient(to bottom, black, transparent 85%); animation: ambientSweep 24s ease-in-out infinite; }

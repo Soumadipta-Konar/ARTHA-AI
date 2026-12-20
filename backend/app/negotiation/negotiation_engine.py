@@ -216,6 +216,9 @@ class NegotiationEngine:
             reason_code = "FINAL_OFFER_AT_FLOOR"
 
         is_spec_question = parsed_offer.intent == "spec_question"
+        expose_refs = is_spec_question or (
+            decision.session_status == "ACTIVE" and parsed_offer.intent == "competitor_claim"
+        )
         reply_meta = self._generate_reply_with_metadata(
             bundle=bundle,
             decision=decision,
@@ -272,7 +275,11 @@ class NegotiationEngine:
             **extra_trace,
         }
 
-        sanitized_refs = [sanitize_seller_secrets(dict(ref)) for ref in rag_chunks]
+        sanitized_refs = (
+            [sanitize_seller_secrets(dict(ref)) for ref in rag_chunks]
+            if (expose_refs or extra_trace.get("intent") == "PRODUCT_QUESTION")
+            else []
+        )
         if strategic_memory_payload is None:
             prev_mem = load_strategic_memory(
                 getattr(session, "strategic_memory", None),

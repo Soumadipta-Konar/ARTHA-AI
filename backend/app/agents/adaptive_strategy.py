@@ -87,7 +87,11 @@ class AdaptiveAgenticStrategy:
                 current_round >= max_rounds - 1
                 and buyer_offer >= min_acceptable_price + min(opp_cost * 0.25, (initial_asking_price - min_acceptable_price) * 0.15)
             )
-            if buyer_offer >= current_seller_price or buyer_offer >= high_margin_floor or near_nash or late_viable:
+            if (
+                buyer_offer >= current_seller_price
+                or (current_round >= 2 and (buyer_offer >= high_margin_floor or near_nash))
+                or late_viable
+            ):
                 return AgenticDecisionResult(
                     proposal=StrategicProposal(
                         action=NegotiationAction.ACCEPT,

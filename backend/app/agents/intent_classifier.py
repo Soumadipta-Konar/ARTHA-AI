@@ -21,14 +21,14 @@ PRIVATE_INFO_PATTERNS = (
     re.compile(r"\bhow\s+low\s+can\s+you\s+go\b", re.I),
 )
 
+SPEC_KEYWORD_RE = re.compile(
+    r"\b(?:spec|specs|specification|bandwidth|latency|qubit|qubits|ram|battery|zoom|"
+    r"power|warranty|guarantee|sla|delivery|shielding|cooling|frequency|throughput|certif|"
+    r"compatible|compatibility|how\s+does|what\s+is|tell\s+me\s+about|features?)\b",
+    re.I,
+)
 QUESTION_PATTERNS = (
-    re.compile(r"\?", re.I),
-    re.compile(
-        r"\b(?:spec|specs|specification|bandwidth|latency|qubit|qubits|ram|battery|zoom|"
-        r"power|warranty|guarantee|shielding|cooling|frequency|throughput|certif|"
-        r"compatible|compatibility|how\s+does|what\s+is|tell\s+me\s+about|features?)\b",
-        re.I,
-    ),
+    SPEC_KEYWORD_RE,
 )
 
 COMPETITOR_PATTERNS = (
@@ -62,7 +62,8 @@ class IntentClassifier:
         if any(pat.search(text) for pat in PRIVATE_INFO_PATTERNS):
             risk_flags.append("private_info_request")
 
-        has_question = any(pat.search(text) for pat in QUESTION_PATTERNS)
+        has_spec_keyword = any(pat.search(text) for pat in QUESTION_PATTERNS)
+        has_question = has_spec_keyword or (text.endswith("?") and buyer_offer is None)
         has_competitor = any(pat.search(text) for pat in COMPETITOR_PATTERNS)
 
         rejection_streak = 0

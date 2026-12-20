@@ -537,6 +537,16 @@ export function NegotiationPage() {
                 </div>
               )}
 
+              {session.status === "ACTIVE" && session.owned === false && (
+                <p className="rounded-md border border-subtle bg-elevated px-3 py-1.5 text-[11px] text-muted">
+                  Read-only inspection: only the session owner can submit offers. Open{" "}
+                  <Link to="/marketplace" className="font-medium text-accent hover:underline">
+                    Marketplace
+                  </Link>{" "}
+                  to start your own negotiation.
+                </p>
+              )}
+
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="number"
@@ -547,7 +557,7 @@ export function NegotiationPage() {
                   disabled={isClosed || sending}
                   placeholder="Offer in ₹ (optional)"
                   aria-label="Numerical offer in INR"
-                  className="sm:w-40 rounded-md border border-subtle bg-canvas px-3 py-2 font-numeric text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none disabled:opacity-50"
+                  className="sm:w-44 rounded-md border border-subtle bg-canvas px-3 py-2 font-numeric text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none disabled:opacity-50"
                 />
                 <input
                   type="text"

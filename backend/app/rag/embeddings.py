@@ -1,8 +1,9 @@
 """Sentence-Transformers embedding service for dense semantic retrieval."""
 
 from threading import Lock
-from typing import List, Optional, Protocol
+from typing import List, Optional, Protocol, Tuple
 
+from app.core.cache import TTLCache
 from app.core.config import get_settings
 from app.core.logging import get_logger
 
@@ -34,6 +35,14 @@ class EmbeddingService:
         self.dimension = dimension or settings.EMBEDDING_DIMENSION
         self._model = None
         self._lock = Lock()
+        self._query_cache: TTLCache[Tuple[float, ...]] = TTLCache(
+            max_entries=256,
+            ttl_seconds=3600.0,
+        )
+
+    def clear_cache(self) -> None:
+        """Clear cached query embedding vectors."""
+        self._query_cache.clear()
 
     def _get_model(self):
         if self._model is None:
@@ -62,7 +71,12 @@ class EmbeddingService:
         return [[float(x) for x in row] for row in vectors]
 
     def embed_query(self, text: str) -> List[float]:
-        """Encode a single query string into a normalized float vector."""
+        """Encode a single query string into a normalized float vector (cached)."""
+        cache_key = text.strip()
+        cached = self._query_cache.get(cache_key)
+        if cached is not None:
+            return list(cached)
+
         model = self._get_model()
         vector = model.encode(
             text,
@@ -70,4 +84,6 @@ class EmbeddingService:
             convert_to_numpy=True,
             show_progress_bar=False,
         )
-        return [float(x) for x in vector]
+        result = tuple(float(x) for x in vector)
+        self._query_cache.set(cache_key, result)
+        return list(result)

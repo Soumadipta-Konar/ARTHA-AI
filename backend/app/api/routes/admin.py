@@ -5,7 +5,12 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_embedder, get_graph_client, get_ingestion_tools
+from app.api.dependencies import (
+    get_embedder,
+    get_graph_client,
+    get_ingestion_tools,
+    get_rag_pipeline,
+)
 from app.api.schemas.admin import GraphIngestResponse, RagIngestRequest, RagIngestResponse
 from app.core.config import BACKEND_DIR, BASE_DIR
 from app.core.security import require_admin_api_key
@@ -57,6 +62,7 @@ def ingest_rag_documents(
         splitter=splitter,
         embedder=embedder,
     )
+    get_rag_pipeline().clear_cache()
     total_chunks = store.count_chunks(db)
     return RagIngestResponse(
         rebuild=payload.rebuild,
@@ -96,6 +102,7 @@ def ingest_knowledge_graph(
         neo4j_client=graph_client,
         sync_neo4j=True,
     )
+    graph_client.clear_cache()
     return GraphIngestResponse(
         documents_loaded=report.documents_loaded,
         nodes_total=report.nodes_total,

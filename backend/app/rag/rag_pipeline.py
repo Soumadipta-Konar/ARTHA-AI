@@ -1,13 +1,17 @@
 """End-to-end Hybrid RAG pipeline with prompt-injection defense and Gemini integration."""
 
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+import copy
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.cache import TTLCache
 from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.database.models import DocumentChunk
 from app.llm.router import LLMProviderRouter
 from app.rag.dense_retriever import RetrievalFilters, RetrievedChunk
 from app.rag.hybrid_retriever import HybridRetriever
@@ -56,6 +60,14 @@ class RAGPipeline:
         self.min_dense_relevance = min_dense_relevance
         self._llm_call_fn = llm_call_fn
         self._llm_router = llm_router
+        self._retrieve_cache: TTLCache[RetrievalOutput] = TTLCache(
+            max_entries=256,
+            ttl_seconds=300.0,
+        )
+
+    def clear_cache(self) -> None:
+        """Invalidate cached hybrid retrieval outputs (called on ingestion)."""
+        self._retrieve_cache.clear()
 
     def retrieve(
         self,
@@ -66,9 +78,28 @@ class RAGPipeline:
         fusion_candidates: int = 12,
         filters: Optional[RetrievalFilters] = None,
     ) -> RetrievalOutput:
-        """Execute Hybrid Retrieval + Cross-Encoder Reranking and assess relevance."""
+        """Execute Hybrid Retrieval + Cross-Encoder Reranking and assess relevance (cached)."""
         settings = get_settings()
         final_k = top_k or settings.RAG_TOP_K_RERANK
+        cacheable = filters is None or not filters.include_confidential
+        cache_key = None
+        if cacheable:
+            bind_id = id(db.get_bind())
+            chunk_count = int(db.scalar(select(func.count(DocumentChunk.id))) or 0)
+            cache_key = (
+                bind_id,
+                chunk_count,
+                query.strip().lower(),
+                final_k,
+                fusion_candidates,
+                filters.doc_type if filters else None,
+                filters.product_id if filters else None,
+                filters.source if filters else None,
+                bool(filters.include_confidential) if filters else False,
+            )
+            cached = self._retrieve_cache.get(cache_key)
+            if cached is not None:
+                return copy.deepcopy(cached)
 
         fused = self.hybrid_retriever.retrieve(
             db,
@@ -109,12 +140,15 @@ class RAGPipeline:
             for c in top_chunks
         ]
 
-        return RetrievalOutput(
+        output = RetrievalOutput(
             chunks=top_chunks,
             rerank_fallback=reranked.fallback_used,
             low_confidence=not has_strong_hit,
             sources=sources,
         )
+        if cache_key is not None:
+            self._retrieve_cache.set(cache_key, copy.deepcopy(output))
+        return output
 
     @staticmethod
     def build_safe_prompt(

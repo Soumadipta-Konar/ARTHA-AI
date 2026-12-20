@@ -1,3 +1,7 @@
+## Negotiation ablation · local evaluation
+
+Added backend/scripts/{ablation_cases,ablation_model,negotiation_ablation}.py, NEGOTIATION_ABLATION.md and ablation-results.csv. Updated the Codex handoff documents. The 0.084 s smoke preceded two final 14-case runs with 42 matching non-timing rows. See [results and limits](NEGOTIATION_ABLATION.md). Model arms await an existing checkpoint. No training, production code changes, spending or publication. Working on animations/page-backgrounds at ddb0717 with pre-existing snapshot, frontend deletions and untracked archives/lockfile preserved. Nothing staged.
+
 # Phase 0 · Initial audit · 19–20 December 2026 IST
 
 ## Publication preparation - 20 December 2026

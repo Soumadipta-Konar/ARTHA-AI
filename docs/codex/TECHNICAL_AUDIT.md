@@ -1,5 +1,7 @@
 # Initial technical audit · 19–20 December 2026 IST
 
+The [ablation](NEGOTIATION_ABLATION.md) found that a total misread as unit price can survive seller validation. The offline graph uses a deterministic intent classifier. AGY_CONTEXT.md was absent locally and from upstream main 11ed185, animations 21d62b2 and the authorize gitlink. No teammate implementation was assumed.
+
 **Follow-up, 20 December.** The findings below describe the baseline. Aura DNS and authenticated RETURN 1 succeeded. Render returned HTTP 200 with neo4j_connected true and neo4j_auradb. Double Q-learning, output protection, disposable startup, paired experiments and browser coverage are now implemented. CI browser failures are blocking in the local workflow definition. See PROGRESS.md for results.
 
 **Account changes, local only.** The API resolves roles from stored accounts, hashes passwords with Argon2id and stores digests of random eight-hour bearer tokens. Registration accepts buyers only. Login and registration share a per-process, per-client limit of 20 attempts per minute. Parallel workers do not share counters. The browser keeps credentials in memory for the tab and clears protected views on sign-out or a rejected token. Reloading drops the client token without revoking it on the server. No account recovery, hosted developer enrollment, distributed rate limiting or live deployment has been implemented. Use synthetic data for local verification. The hosted version has not received these changes.

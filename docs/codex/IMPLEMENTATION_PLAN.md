@@ -1,5 +1,7 @@
 # Proposed implementation plan
 
+Evaluation only — freeze commercial fixtures, compare structured Nash with parser controls, then compare the same agentic strategy with local model extraction and a separate model-only proposer. [Control results and interface](NEGOTIATION_ABLATION.md) are available. Model comparison deferred by user direction.
+
 ## Account access decision
 
 The user selected C and developer-only analytics, referring to HA-009. The matching open register item was HA-003. Apply this matrix locally.

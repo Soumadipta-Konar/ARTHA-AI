@@ -4,7 +4,7 @@ import { GoogleSignInButton } from "../components/GoogleSignInButton";
 import { useViewerRole } from "../context/RoleContext";
 
 export function LoginPage() {
-  const { account, authenticate, authenticateGoogle } = useViewerRole();
+  const { account, restoring, authenticate, authenticateGoogle } = useViewerRole();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [register, setRegister] = useState(
@@ -22,6 +22,14 @@ export function LoginPage() {
 
   const requestedFrom =
     typeof location.state?.from === "string" ? location.state.from : null;
+
+  if (restoring) {
+    return (
+      <section className="mx-auto max-w-md px-4 py-14">
+        <div className="h-72 shimmer rounded-card border border-subtle" />
+      </section>
+    );
+  }
 
   if (account) {
     const defaultDestination = account.role === "developer" ? "/developer" : "/";
@@ -128,7 +136,7 @@ export function LoginPage() {
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
           <p className="text-muted">
-            Access your negotiations and history. Refreshing this tab signs you out.
+            Access your negotiations and history. Sessions remain active for up to 8 hours until you sign out.
           </p>
         </div>
 

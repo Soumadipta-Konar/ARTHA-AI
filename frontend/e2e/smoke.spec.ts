@@ -15,7 +15,7 @@ test.describe("ARTHA AI End-to-End Smoke Suite", () => {
   test("navigates core screens and verifies Buyer vs Developer isolation", async ({ page }) => {
     await page.goto(BASE_URL);
     await expect(page.getByText("Every Offer Is a Move. Every Deal Is a Strategy.")).toBeVisible();
-    await page.getByRole("link", { name: "Sign in" }).click();
+    await page.getByRole("link", { name: "Sign in", exact: true }).click();
     await page.getByRole("button", { name: "Create buyer account" }).click();
     await page.getByLabel("Username").fill(randomUUID());
     await page.getByLabel("Password").fill(randomUUID());
@@ -23,7 +23,7 @@ test.describe("ARTHA AI End-to-End Smoke Suite", () => {
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 
     // Marketplace & Compare
-    await page.getByRole("link", { name: "Marketplace" }).click();
+    await page.getByRole("link", { name: "Marketplace", exact: true }).click();
     await expect(page.getByText("Product Marketplace")).toBeVisible();
     const compareButtons = page.getByRole("button", { name: "Compare" });
     await expect(compareButtons.first()).toBeVisible();
@@ -32,7 +32,7 @@ test.describe("ARTHA AI End-to-End Smoke Suite", () => {
 
     // Launch Negotiation Arena & submit move
     await page.getByRole("button", { name: "Start Negotiation" }).first().click();
-    await expect(page.getByText("Public Verification Inspector")).toBeVisible();
+    await expect(page.getByText("Public Product Evidence")).toBeVisible();
     await page.getByLabel("Numerical offer in INR").fill("4200");
     await page.getByLabel("Buyer message").fill("Can we confirm warranty coverage and ₹4200?");
     await page.getByRole("button", { name: "Submit" }).click();
@@ -47,21 +47,21 @@ test.describe("ARTHA AI End-to-End Smoke Suite", () => {
     await expect(page.getByText("Developer Trace Inspector")).toHaveCount(0);
 
     // Knowledge Graph Explorer
-    await page.getByRole("link", { name: "Graph" }).click();
+    await page.getByRole("link", { name: "Graph", exact: true }).click();
     await expect(page.getByText("Knowledge Graph Explorer")).toBeVisible();
 
     // Agent Observatory
-    await page.getByRole("link", { name: "Observatory" }).click();
+    await page.getByRole("link", { name: "Observatory", exact: true }).click();
     await expect(page.getByText("Agent Observatory")).toBeVisible();
 
     // Strategy Lab
-    await page.getByRole("link", { name: "Strategy Lab" }).click();
+    await page.getByRole("link", { name: "Strategy Lab", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Strategy Lab" })).toBeVisible();
     await expect(page.getByText(/Simulated Controlled Benchmark/)).toBeVisible();
 
     // Analytics
     await page.getByRole("button", { name: "Sign out" }).click();
-    await page.getByRole("link", { name: "Sign in" }).click();
+    await page.getByRole("link", { name: "Sign in", exact: true }).click();
     await page.getByLabel("Username").fill("test-developer");
     await page.getByLabel("Password").fill(process.env.ARTHA_E2E_PASSWORD!);
     await page.getByRole("button", { name: "Sign in" }).click();

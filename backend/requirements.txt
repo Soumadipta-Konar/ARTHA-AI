@@ -6,6 +6,8 @@ pydantic-settings>=2.6.0
 python-dotenv>=1.0.1
 python-multipart>=0.0.18
 argon2-cffi>=23.1
+google-auth>=2.35.0
+requests>=2.32.0
 
 # Database & Vector / Graph Store
 sqlalchemy>=2.0.36

@@ -8,16 +8,50 @@ import { MarketplacePage } from "./pages/MarketplacePage";
 import { NegotiationPage } from "./pages/NegotiationPage";
 import { ResultsPage } from "./pages/ResultsPage";
 import { formatCompactCurrency, formatCurrency } from "./components/ui";
-import App from "./App";
+import App, { AppContent } from "./App";
 
-vi.mock("./api/client");
+vi.mock("./api/client", () => {
+  const apiClient = {
+    defaults: { headers: { common: {} as Record<string, string> } },
+    interceptors: {
+      response: { use: vi.fn(() => 1), eject: vi.fn() },
+    },
+    post: vi.fn(),
+    get: vi.fn(),
+  };
+  return {
+    apiClient,
+    fetchHealth: vi.fn(),
+    fetchHealthDetails: vi.fn(),
+    fetchCurrentAccount: vi.fn(),
+    googleSignIn: vi.fn(),
+    fetchProducts: vi.fn(),
+    fetchProduct: vi.fn(),
+    fetchSessions: vi.fn(),
+    startNegotiation: vi.fn(),
+    submitOffer: vi.fn(),
+    fetchSession: vi.fn(),
+    fetchSessionHistory: vi.fn(),
+    fetchSessionTrace: vi.fn(),
+    fetchSessionAnalytics: vi.fn(),
+    fetchPlatformAnalytics: vi.fn(),
+    fetchGraphHealth: vi.fn(),
+    fetchGraphSubgraph: vi.fn(),
+    fetchObservatoryTopology: vi.fn(),
+    runStrategyLab: vi.fn(),
+  };
+});
 
 const mockHealth = {
   status: "ok",
   app_name: "ARTHA AI",
-  database_dialect: "postgresql",
   database_connected: true,
   products_count: 6,
+};
+
+const mockDevHealth = {
+  ...mockHealth,
+  database_dialect: "sqlite",
   rag_chunks_count: 27,
   rl_policy_trained: true,
   gemini_configured: false,
@@ -42,10 +76,11 @@ const mockProducts = [
   },
 ];
 
-describe("ARTHA AI Frontend Pages", () => {
+describe("ARTHA AI Frontend Pages & Auth Separation", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(apiClient.fetchHealth).mockResolvedValue(mockHealth);
+    vi.mocked(apiClient.fetchHealthDetails).mockResolvedValue(mockDevHealth);
     vi.mocked(apiClient.fetchProducts).mockResolvedValue(mockProducts);
     vi.mocked(apiClient.fetchProduct).mockResolvedValue(mockProducts[0]);
     vi.mocked(apiClient.fetchPlatformAnalytics).mockResolvedValue({
@@ -65,29 +100,25 @@ describe("ARTHA AI Frontend Pages", () => {
       session_id: "22222222-2222-2222-2222-222222222222",
       role: "buyer",
       status: "ACTIVE",
-      active_strategy: "agentic",
+      active_strategy: "standard",
       guardrail_verified: true,
-      was_overridden: false,
-      response_source: "llm",
-      fallback_used: false,
       rag_chunks_count: 1,
-      graph_backend: "local_snapshot",
-      graph_facts: [],
       retrieved_doc_refs: [],
       offer_timeline: [],
     });
   });
 
-  it("renders ARTHA AI Home overview with live system readiness", async () => {
+  it("renders buyer-safe Home overview without exposing internal architecture or developer links", async () => {
     render(<App />);
     expect(screen.getByText("ARTHA AI")).toBeInTheDocument();
     expect(
       screen.getByText("Every Offer Is a Move. Every Deal Is a Strategy.")
     ).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByText("27")).toBeInTheDocument();
-      expect(screen.getByText("Trained")).toBeInTheDocument();
+      expect(screen.getAllByText("6").length).toBeGreaterThanOrEqual(1);
     });
+    expect(screen.queryByText("RL Policy")).not.toBeInTheDocument();
+    expect(screen.queryByText("Analytics")).not.toBeInTheDocument();
   });
 
   it("renders Marketplace product cards and comparison drawer", async () => {
@@ -104,14 +135,14 @@ describe("ARTHA AI Frontend Pages", () => {
     expect(screen.getByText("Side-by-Side Comparison (1/3)")).toBeInTheDocument();
   });
 
-  it("renders 3-column Negotiation Arena with chat, offer timeline, and inspector", async () => {
+  it("renders buyer Negotiation Arena with Public Product Evidence and no developer trace tabs", async () => {
     vi.mocked(apiClient.fetchSession).mockResolvedValue({
       session_id: "22222222-2222-2222-2222-222222222222",
       product_id: mockProducts[0].id,
       product_sku: "CYB-NEURO-X9",
       product_name: mockProducts[0].name,
       status: "ACTIVE",
-      active_strategy: "hybrid",
+      active_strategy: "standard",
       current_round: 1,
       max_rounds: 8,
       initial_asking_price: 4830,
@@ -150,40 +181,50 @@ describe("ARTHA AI Frontend Pages", () => {
     await waitFor(() => {
       expect(screen.getByText("Asking price is ₹4,830.00.")).toBeInTheDocument();
       expect(screen.getByText("Round 1 / 8")).toBeInTheDocument();
-      expect(screen.getByText("Public Verification Inspector")).toBeInTheDocument();
+      expect(screen.getByText("Public Product Evidence")).toBeInTheDocument();
     });
+    expect(screen.queryByText("Developer Trace Inspector")).not.toBeInTheDocument();
+    expect(screen.queryByText("Agent Trace")).not.toBeInTheDocument();
   });
 
-  it("renders Post-Negotiation Debrief with RAG evidence", async () => {
-    vi.mocked(apiClient.fetchSessionAnalytics).mockResolvedValue({
+  it("renders buyer-safe transaction outcome without calling developer analytics", async () => {
+    vi.mocked(apiClient.fetchSession).mockResolvedValue({
       session_id: "22222222-2222-2222-2222-222222222222",
-      product_name: mockProducts[0].name,
+      product_id: mockProducts[0].id,
       product_sku: "CYB-NEURO-X9",
+      product_name: mockProducts[0].name,
       status: "ACCEPTED",
-      active_strategy: "agentic",
+      active_strategy: "standard",
       current_round: 2,
       max_rounds: 8,
       initial_asking_price: 4830,
-      final_or_current_price: 4400,
+      current_seller_price: 4400,
+      current_buyer_offer: 4400,
       agreed_price: 4400,
-      est_buyer_wtp: 4550,
-      est_buyer_desperation: 0.55,
-      price_progression: [],
-      last_decision_trace: {
-        validated_action: "ACCEPT",
-        rationale: "Accepted above Nash bargaining price.",
-        game_theory: { nash_price: 4250, bargaining_power: 0.62, failure_probability: 0.12 },
-        rl_inference: { policy_trained: true, rl_used: true, state_key: "2|2|1|1|1|1|0|1" },
-      },
-      retrieved_documents: [
+      owned: true,
+      created_at: "2026-12-14T10:00:00Z",
+      updated_at: "2026-12-14T10:02:00Z",
+    });
+    vi.mocked(apiClient.fetchSessionHistory).mockResolvedValue({
+      session_id: "22222222-2222-2222-2222-222222222222",
+      status: "ACCEPTED",
+      offers: [],
+      messages: [],
+    });
+    vi.mocked(apiClient.fetchSessionTrace).mockResolvedValue({
+      session_id: "22222222-2222-2222-2222-222222222222",
+      role: "buyer",
+      status: "ACCEPTED",
+      active_strategy: "standard",
+      guardrail_verified: true,
+      retrieved_doc_refs: [
         {
-          doc_key: "product_faq.md",
           title: "Product FAQ",
           section: "NeuroLink X9",
           excerpt: "Delivers 4.8 Tbps at 0.4 ms latency.",
-          rrf_score: 0.0328,
         },
       ],
+      offer_timeline: [],
     });
 
     render(
@@ -197,20 +238,34 @@ describe("ARTHA AI Frontend Pages", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Negotiation Completed — Deal Closed")).toBeInTheDocument();
-      expect(screen.getByText("Accepted above Nash bargaining price.")).toBeInTheDocument();
+      expect(screen.getByText("Transaction Outcome — Deal Closed")).toBeInTheDocument();
       expect(screen.getByText(/Delivers 4.8 Tbps/)).toBeInTheDocument();
     });
+    expect(apiClient.fetchSessionAnalytics).not.toHaveBeenCalled();
   });
 
-  it("submits offer with idempotency key and renders explicit offline fallback badge", async () => {
+  it("redirects unauthenticated visitors from protected developer and buyer routes to login", async () => {
+    for (const path of ["/developer", "/developer/observatory", "/developer/analytics", "/analytics", "/arena", "/history", "/account"]) {
+      const { unmount } = render(
+        <MemoryRouter initialEntries={[path]}>
+          <AppContent />
+        </MemoryRouter>
+      );
+      await waitFor(() => {
+        expect(screen.getByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+      });
+      unmount();
+    }
+  });
+
+  it("submits offer with idempotency key from Negotiation Arena", async () => {
     vi.mocked(apiClient.fetchSession).mockResolvedValue({
       session_id: "22222222-2222-2222-2222-222222222222",
       product_id: mockProducts[0].id,
       product_sku: "CYB-NEURO-X9",
       product_name: mockProducts[0].name,
       status: "ACTIVE",
-      active_strategy: "hybrid",
+      active_strategy: "standard",
       current_round: 0,
       max_rounds: 8,
       initial_asking_price: 4830,
@@ -236,10 +291,10 @@ describe("ARTHA AI Frontend Pages", () => {
       seller_price: 4690,
       agreed_price: null,
       seller_message: "Counteroffer: ₹4,690.00.",
-      rationale: "Measured concession.",
+      rationale: "Seller responded with a counteroffer based on current listing terms.",
       retrieved_doc_refs: [],
-      response_source: "deterministic_fallback",
-      fallback_used: true,
+      response_source: "assistant",
+      fallback_used: false,
     });
 
     render(
@@ -268,8 +323,8 @@ describe("ARTHA AI Frontend Pages", () => {
         4100,
         expect.stringMatching(/^turn-1-/)
       );
-      expect(screen.getByText("Offline Fallback")).toBeInTheDocument();
     });
+    expect(screen.queryByText("Offline Fallback")).not.toBeInTheDocument();
   });
 });
 

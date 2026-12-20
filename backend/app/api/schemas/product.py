@@ -24,8 +24,17 @@ class ProductPublicResponse(BaseModel):
     competition_index: float
 
 
+class PublicHealthResponse(BaseModel):
+    """Minimal unauthenticated liveness status (no internal infrastructure details)."""
+
+    status: str
+    app_name: str
+    database_connected: bool
+    products_count: int
+
+
 class HealthResponse(BaseModel):
-    """System readiness report for database, Hybrid RAG, RL policy, and LLM."""
+    """Detailed system readiness report for verified developers."""
 
     status: str
     app_name: str

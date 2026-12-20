@@ -1,15 +1,18 @@
 import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Activity,
   BarChart3,
   Cpu,
+  Eye,
   FlaskConical,
   GitBranch,
+  History,
   Layers,
   Menu,
   MessageSquare,
   Store,
+  User,
   X,
 } from "lucide-react";
 import { useViewerRole } from "../context/RoleContext";
@@ -21,26 +24,53 @@ interface NavbarProps {
 
 export function Navbar({ health }: NavbarProps) {
   const location = useLocation();
-  const { role, account, logout } = useViewerRole();
+  const navigate = useNavigate();
+  const { role, account, workspaceView, setWorkspaceView, logout } = useViewerRole();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const navItems = [
+  const inDeveloperWorkspace = role === "developer" && workspaceView === "developer";
+
+  const buyerNavItems = [
     { to: "/", label: "Overview", icon: Layers },
     { to: "/marketplace", label: "Marketplace", icon: Store },
     { to: "/arena", label: "Arena", icon: MessageSquare },
     { to: "/graph", label: "Graph", icon: GitBranch },
     { to: "/observatory", label: "Observatory", icon: Cpu },
     { to: "/strategy-lab", label: "Strategy Lab", icon: FlaskConical },
-    { to: "/analytics", label: "Analytics", icon: BarChart3 },
-  ].filter(item => item.to !== "/analytics" || role === "developer");
+    ...(account ? [{ to: "/history", label: "History", icon: History }] : []),
+    ...(account ? [{ to: "/account", label: "Account", icon: User }] : []),
+  ];
+
+  const developerNavItems = [
+    { to: "/developer", label: "Developer", icon: Layers },
+    { to: "/developer/observatory", label: "Observatory", icon: Cpu },
+    { to: "/developer/graph", label: "Graph", icon: GitBranch },
+    { to: "/developer/strategy-lab", label: "Strategy Lab", icon: FlaskConical },
+    { to: "/developer/analytics", label: "Analytics", icon: BarChart3 },
+    { to: "/account", label: "Account", icon: User },
+  ];
+
+  const navItems = inDeveloperWorkspace ? developerNavItems : buyerNavItems;
 
   const isActive = (path: string) => {
     if (path === "/") return location.pathname === "/";
+    if (path === "/developer") return location.pathname === "/developer";
     if (path === "/arena") {
       return location.pathname.startsWith("/arena") || location.pathname.startsWith("/negotiate");
     }
     return location.pathname.startsWith(path);
   };
+
+  function toggleWorkspace() {
+    if (role !== "developer") return;
+    if (workspaceView === "developer") {
+      setWorkspaceView("buyer");
+      navigate("/");
+    } else {
+      setWorkspaceView("developer");
+      navigate("/developer");
+    }
+  }
 
   const apiHealthy = health?.status === "ok";
 
@@ -48,7 +78,7 @@ export function Navbar({ health }: NavbarProps) {
     <header className="header-enter sticky top-0 z-30 border-b border-subtle bg-surface/90 backdrop-blur">
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
         <div className="flex items-center gap-6">
-          <Link to="/" className="flex items-center gap-2.5 shrink-0">
+          <Link to={inDeveloperWorkspace ? "/developer" : "/"} className="flex items-center gap-2.5 shrink-0">
             <div className="logo-glow flex h-8 w-8 items-center justify-center rounded-md bg-navy text-xs font-bold tracking-tight text-white">
               A
             </div>
@@ -57,12 +87,12 @@ export function Navbar({ health }: NavbarProps) {
                 ARTHA AI
               </span>
               <p className="text-[11px] text-muted leading-none">
-                Negotiation Intelligence
+                {inDeveloperWorkspace ? "Developer Console" : "Negotiation Marketplace"}
               </p>
             </div>
           </Link>
 
-          <nav className="hidden lg:flex items-center gap-1">
+          <nav className="hidden lg:flex items-center gap-1" aria-label="Main navigation">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = isActive(item.to);
@@ -86,15 +116,42 @@ export function Navbar({ health }: NavbarProps) {
         </div>
 
         <div className="flex items-center gap-2.5">
+          {account && role === "developer" && (
+            <button
+              type="button"
+              onClick={toggleWorkspace}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-subtle bg-elevated px-2.5 py-1.5 text-[11px] font-medium text-ink hover:border-accent"
+              title="Switch displayed workspace (does not change backend permissions)"
+            >
+              <Eye className="h-3.5 w-3.5 text-accent" />
+              {inDeveloperWorkspace ? "Buyer Preview" : "Developer Console"}
+            </button>
+          )}
+
           {account ? (
             <>
-              <span className="hidden xl:block text-xs text-muted truncate max-w-32" title={account.username}>
-                {role === "developer" ? "Developer" : "Buyer"} · {account.username}
+              <span
+                className="hidden xl:block text-xs text-muted truncate max-w-40"
+                title={account.email || account.username}
+              >
+                {role === "developer" ? "Developer" : role === "business" ? "Business" : "Buyer"} ·{" "}
+                {account.display_name || account.username}
               </span>
-              <button type="button" onClick={logout} className="text-xs font-medium text-accent">Sign out</button>
+              <button
+                type="button"
+                onClick={logout}
+                className="text-xs font-medium text-accent"
+              >
+                Sign out
+              </button>
             </>
           ) : (
-            <Link to="/login" className="btn-sheen rounded-md bg-navy px-3 py-2 text-xs font-medium text-white">Sign in</Link>
+            <Link
+              to="/login"
+              className="btn-sheen rounded-md bg-navy px-3 py-2 text-xs font-medium text-white"
+            >
+              Sign in
+            </Link>
           )}
 
           <span
@@ -105,9 +162,7 @@ export function Navbar({ health }: NavbarProps) {
             }`}
           >
             {apiHealthy ? <i className="ping-dot !h-1.5 !w-1.5" /> : <Activity className="h-3 w-3 blink" />}
-            {apiHealthy
-              ? `${health?.database_dialect === "postgresql" ? "Postgres" : "SQLite"} Online`
-              : "Connecting"}
+            {apiHealthy ? "Online" : "Connecting"}
           </span>
 
           <button
@@ -142,7 +197,23 @@ export function Navbar({ health }: NavbarProps) {
               );
             })}
           </div>
-          {account && <p className="text-xs text-muted break-all">{account.username} · {role}</p>}
+          {account && role === "developer" && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                toggleWorkspace();
+              }}
+              className="w-full rounded-md border border-subtle bg-elevated px-3 py-2 text-xs font-medium text-ink"
+            >
+              Switch to {inDeveloperWorkspace ? "Buyer Preview" : "Developer Console"}
+            </button>
+          )}
+          {account && (
+            <p className="text-xs text-muted break-all">
+              {account.display_name || account.username} · {role}
+            </p>
+          )}
         </div>
       )}
     </header>

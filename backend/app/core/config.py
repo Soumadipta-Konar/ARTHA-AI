@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import List
+from typing import FrozenSet, List
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -42,6 +42,8 @@ class Settings(BaseSettings):
 
     # Security
     ADMIN_API_KEY: str = INSECURE_DEFAULT_ADMIN_KEY
+    GOOGLE_CLIENT_ID: str = ""
+    DEVELOPER_EMAIL_WHITELIST: str = ""
 
     # Database (SQLite dev default; PostgreSQL + pgvector production target)
     DATABASE_URL: str = f"sqlite:///{(BASE_DIR / 'black_market_dev.db').as_posix()}"
@@ -117,6 +119,20 @@ class Settings(BaseSettings):
 
     # Reinforcement Learning
     RL_POLICY_PATH: str = str(BACKEND_DIR / "data" / "models" / "q_policy.json")
+
+    @property
+    def is_production(self) -> bool:
+        """Return True when running in production mode."""
+        return self.APP_ENV.strip().lower() == "production"
+
+    @property
+    def developer_email_whitelist_set(self) -> FrozenSet[str]:
+        """Parse comma-separated normalized developer Google emails (empty denies all)."""
+        return frozenset(
+            email.strip().lower()
+            for email in self.DEVELOPER_EMAIL_WHITELIST.split(",")
+            if email.strip()
+        )
 
     @property
     def is_postgres(self) -> bool:

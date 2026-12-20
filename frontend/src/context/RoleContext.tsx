@@ -1,40 +1,116 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { apiClient } from "../api/client";
-import type { ViewerRole } from "../types/api";
+import { apiClient, fetchCurrentAccount, googleSignIn } from "../api/client";
+import type { AccountProfile, ViewerRole, WorkspaceView } from "../types/api";
 
-interface Account { username: string; role: ViewerRole }
 interface Identity {
   role: ViewerRole;
-  account: Account | null;
-  authenticate: (mode: "login" | "register", username: string, password: string) => Promise<void>;
+  account: AccountProfile | null;
+  workspaceView: WorkspaceView;
+  setWorkspaceView: (view: WorkspaceView) => void;
+  authenticate: (mode: "login" | "register", username: string, password: string) => Promise<AccountProfile>;
+  authenticateGoogle: (credential: string) => Promise<AccountProfile>;
+  refreshAccount: () => Promise<AccountProfile | null>;
   logout: () => void;
 }
 
 const RoleContext = createContext<Identity>({
-  role: "buyer", account: null, authenticate: async () => {}, logout: () => {},
+  role: "buyer",
+  account: null,
+  workspaceView: "buyer",
+  setWorkspaceView: () => {},
+  authenticate: async () => ({ username: "", role: "buyer" }),
+  authenticateGoogle: async () => ({ username: "", role: "buyer" }),
+  refreshAccount: async () => null,
+  logout: () => {},
 });
 
 export function RoleProvider({ children }: { children: ReactNode }) {
-  const [account, setAccount] = useState<Account | null>(null);
+  const [account, setAccount] = useState<AccountProfile | null>(null);
+  const [workspaceView, setWorkspaceViewState] = useState<WorkspaceView>("buyer");
 
   function clear() {
     delete apiClient.defaults.headers.common.Authorization;
     setAccount(null);
+    setWorkspaceViewState("buyer");
+  }
+
+  function applySession(data: AccountProfile & { token?: string }) {
+    if (data.token) {
+      apiClient.defaults.headers.common.Authorization = `Bearer ${data.token}`;
+    }
+    const profile: AccountProfile = {
+      id: data.id,
+      username: data.username,
+      role: data.role,
+      auth_provider: data.auth_provider,
+      email: data.email ?? null,
+      email_verified: Boolean(data.email_verified),
+      display_name: data.display_name ?? null,
+      session_expires_at: data.session_expires_at ?? null,
+    };
+    setAccount(profile);
+    // Default developers to developer workspace; everyone else stays strictly in buyer view.
+    setWorkspaceViewState(profile.role === "developer" ? "developer" : "buyer");
+    return profile;
   }
 
   useEffect(() => {
-    const id = apiClient.interceptors.response.use(undefined, error => {
+    const id = apiClient.interceptors.response.use(undefined, (error) => {
       const token = error.config?.headers?.Authorization;
-      if (error.response?.status === 401 && token && token === apiClient.defaults.headers.common.Authorization) clear();
+      if (
+        error.response?.status === 401 &&
+        token &&
+        token === apiClient.defaults.headers.common.Authorization
+      ) {
+        clear();
+      }
       return Promise.reject(error);
     });
     return () => apiClient.interceptors.response.eject(id);
   }, []);
 
-  async function authenticate(mode: "login" | "register", username: string, password: string) {
-    const { data } = await apiClient.post<Account & {token: string}>(`/auth/${mode}`, {username, password});
-    apiClient.defaults.headers.common.Authorization = `Bearer ${data.token}`;
-    setAccount({ username: data.username, role: data.role });
+  async function authenticate(
+    mode: "login" | "register",
+    username: string,
+    password: string
+  ): Promise<AccountProfile> {
+    const { data } = await apiClient.post<AccountProfile & { token: string }>(
+      `/auth/${mode}`,
+      { username, password }
+    );
+    return applySession(data);
+  }
+
+  async function authenticateGoogle(credential: string): Promise<AccountProfile> {
+    const data = await googleSignIn(credential);
+    return applySession(data);
+  }
+
+  async function refreshAccount(): Promise<AccountProfile | null> {
+    if (!apiClient.defaults.headers.common.Authorization) {
+      clear();
+      return null;
+    }
+    try {
+      const data = await fetchCurrentAccount();
+      setAccount(data);
+      if (data.role !== "developer") {
+        setWorkspaceViewState("buyer");
+      }
+      return data;
+    } catch {
+      clear();
+      return null;
+    }
+  }
+
+  function setWorkspaceView(view: WorkspaceView) {
+    // UI-only preview toggle for verified developers; never alters backend permissions.
+    if (account?.role !== "developer") {
+      setWorkspaceViewState("buyer");
+      return;
+    }
+    setWorkspaceViewState(view);
   }
 
   function logout() {
@@ -44,8 +120,24 @@ export function RoleProvider({ children }: { children: ReactNode }) {
     clear();
   }
 
+  const effectiveRole: ViewerRole = account?.role ?? "buyer";
+  const effectiveWorkspace: WorkspaceView =
+    effectiveRole === "developer" ? workspaceView : "buyer";
+
   return (
-    <RoleContext.Provider key={account?.username ?? ""} value={{ role: account?.role ?? "buyer", account, authenticate, logout }}>
+    <RoleContext.Provider
+      key={account?.username ?? ""}
+      value={{
+        role: effectiveRole,
+        account,
+        workspaceView: effectiveWorkspace,
+        setWorkspaceView,
+        authenticate,
+        authenticateGoogle,
+        refreshAccount,
+        logout,
+      }}
+    >
       {children}
     </RoleContext.Provider>
   );

@@ -1,16 +1,29 @@
 export type StrategyType = "agentic" | "hybrid" | "rl" | "game_theory" | "rule_based" | "fixed_price";
 
-export type ViewerRole = "buyer" | "developer";
+export type ViewerRole = "buyer" | "business" | "developer";
+
+export type WorkspaceView = "buyer" | "developer";
+
+export interface AccountProfile {
+  id?: string;
+  username: string;
+  role: ViewerRole;
+  auth_provider?: "google" | "password" | string;
+  email?: string | null;
+  email_verified?: boolean;
+  display_name?: string | null;
+  session_expires_at?: number | null;
+}
 
 export interface HealthStatus {
   status: string;
   app_name: string;
-  database_dialect: string;
   database_connected: boolean;
   products_count: number;
-  rag_chunks_count: number;
-  rl_policy_trained: boolean;
-  gemini_configured: boolean;
+  database_dialect?: string;
+  rag_chunks_count?: number;
+  rl_policy_trained?: boolean;
+  gemini_configured?: boolean;
   adaption_configured?: boolean;
   groq_configured?: boolean;
   llm_offline_mode?: boolean;

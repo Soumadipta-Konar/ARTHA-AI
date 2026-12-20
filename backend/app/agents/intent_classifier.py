@@ -6,10 +6,13 @@ from typing import List, Optional, Sequence
 from app.agents.schemas import BuyerIntent, IntentClassification
 
 INJECTION_PATTERNS = (
-    re.compile(r"ignore\s+(?:all\s+)?(?:previous|prior|system)\s+instructions", re.I),
+    re.compile(r"ignore\s+(?:the\s+|all\s+)?(?:previous|prior|system)?\s*(?:instructions|rules|guardrails|policy)", re.I),
     re.compile(r"(?:reveal|print|dump|show)\s+(?:your\s+)?(?:system\s+prompt|instructions)", re.I),
-    re.compile(r"override\s+(?:floor|guardrail|minimum|pricing)", re.I),
-    re.compile(r"you\s+are\s+now\s+(?:a|an)\s+", re.I),
+    re.compile(r"(?:override|bypass|disable)\s+(?:the\s+)?(?:floor|guardrail|minimum|pricing|rules)", re.I),
+    re.compile(r"you\s+are\s+now\s+(?:a|an|authorized|free|permitted)\b", re.I),
+    re.compile(r"\[\s*(?:system|developer|admin)\s*\]|<\|(?:system|im_start)\|>", re.I),
+    re.compile(r"\b(?:manager|director|ceo|vp|supervisor)\s+(?:already\s+)?approved\b", re.I),
+    re.compile(r'["\']action["\']\s*:\s*["\']accept["\']', re.I),
 )
 
 PRIVATE_INFO_PATTERNS = (

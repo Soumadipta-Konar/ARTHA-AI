@@ -1,6 +1,7 @@
 """LangGraph multi-agent negotiation orchestrator with bounded conditional routing."""
 
 from dataclasses import asdict
+import re
 import time
 from typing import Any, Dict, List, Optional, Sequence, TypedDict
 
@@ -129,9 +130,24 @@ class RuntimeContext:
 
 
 def _clip_excerpt(content: str, limit: int = 320) -> str:
-    if len(content) <= limit:
-        return content
-    return content[:limit].rsplit(" ", 1)[0].rstrip(" ,;:") + "..."
+    """Clip retrieved knowledge strictly on complete sentence boundaries."""
+    cleaned = " ".join(str(content).split()).strip()
+    if not cleaned:
+        return ""
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", cleaned) if s.strip()]
+    selected: List[str] = []
+    total_len = 0
+    for sent in sentences[:2]:
+        if not sent.endswith((".", "!", "?")):
+            continue
+        projected = total_len + len(sent) + (1 if selected else 0)
+        if selected and projected > limit:
+            break
+        selected.append(sent)
+        total_len = projected
+    if selected:
+        return " ".join(selected)
+    return cleaned[:limit] if cleaned.endswith((".", "!", "?")) else ""
 
 
 class NegotiationMultiAgentGraph:

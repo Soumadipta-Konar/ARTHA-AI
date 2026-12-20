@@ -152,7 +152,8 @@ def test_response_generator_timeout_retries_and_clean_excerpt(db_session: Sessio
     assert meta.fallback_used is True
     assert "₹4,600.00" in meta.text
     assert "Description:" not in meta.text
-    assert meta.text.endswith("...")
+    assert not meta.text.endswith("...")
+    assert meta.text.endswith(".")
 
 
 def test_decision_validator_adversarial_concession_and_upward_drift() -> None:

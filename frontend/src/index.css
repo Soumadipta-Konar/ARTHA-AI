@@ -1,0 +1,25 @@
+@import "./styles/theme.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+  font-family: Inter, Geist, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-numeric {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.react-flow {
+  --xy-background-color-default: #f8fafc;
+  --xy-controls-button-background-color-default: #ffffff;
+  --xy-controls-button-color-default: #0f172a;
+  --xy-controls-button-border-color-default: #e2e8f0;
+  background-color: #f8fafc !important;
+}

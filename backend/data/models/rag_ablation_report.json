@@ -1,0 +1,54 @@
+{
+  "A_dense_only": {
+    "mode": "A_dense_only",
+    "recall@3": 1.0,
+    "evidence_precision": 0.4444,
+    "mrr": 0.9167,
+    "source_faithfulness": 0.9167,
+    "wrong_product_contamination": 0.25,
+    "multi_hop_accuracy": 1.0,
+    "abstention_accuracy": 0.0,
+    "p50_latency_ms": 30.83,
+    "p95_latency_ms": 5296.37,
+    "cost_per_request_usd": 0.0
+  },
+  "B_hybrid_rrf": {
+    "mode": "B_hybrid_rrf",
+    "recall@3": 1.0,
+    "evidence_precision": 0.4722,
+    "mrr": 0.9583,
+    "source_faithfulness": 1.0,
+    "wrong_product_contamination": 0.25,
+    "multi_hop_accuracy": 1.0,
+    "abstention_accuracy": 0.0,
+    "p50_latency_ms": 33.88,
+    "p95_latency_ms": 37.8,
+    "cost_per_request_usd": 0.0
+  },
+  "C_hybrid_rerank": {
+    "mode": "C_hybrid_rerank",
+    "recall@3": 1.0,
+    "evidence_precision": 0.4722,
+    "mrr": 0.9444,
+    "source_faithfulness": 1.0,
+    "wrong_product_contamination": 0.25,
+    "multi_hop_accuracy": 1.0,
+    "abstention_accuracy": 0.0,
+    "p50_latency_ms": 201.82,
+    "p95_latency_ms": 343.43,
+    "cost_per_request_usd": 0.0
+  },
+  "D_hybrid_graphrag": {
+    "mode": "D_hybrid_graphrag",
+    "recall@3": 1.0,
+    "evidence_precision": 0.4722,
+    "mrr": 0.9028,
+    "source_faithfulness": 1.0,
+    "wrong_product_contamination": 0.25,
+    "multi_hop_accuracy": 1.0,
+    "abstention_accuracy": 1.0,
+    "p50_latency_ms": 289.11,
+    "p95_latency_ms": 327.58,
+    "cost_per_request_usd": 0.0
+  }
+}

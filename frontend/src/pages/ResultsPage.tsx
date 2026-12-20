@@ -314,7 +314,7 @@ export function ResultsPage({ forceDeveloperView = false }: ResultsPageProps) {
             <div className="rounded border border-subtle bg-elevated p-2.5">
               <dt className="text-muted">Nash Bargaining Ref</dt>
               <dd className="font-numeric font-semibold text-ink">
-                {devTrace.game_theory?.nash_price
+                {devTrace.game_theory?.zopa_exists && devTrace.game_theory?.nash_price != null
                   ? formatCurrency(Number(devTrace.game_theory.nash_price))
                   : "n/a"}
               </dd>

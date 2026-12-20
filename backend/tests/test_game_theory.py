@@ -115,7 +115,7 @@ def test_nash_bargaining_power_and_empty_zopa() -> None:
         anchor_low_price=700.0,
     )
     assert empty_sol.zopa_exists is False
-    assert empty_sol.nash_price == 1000.0
+    assert empty_sol.nash_price is None
 
 
 def test_sequential_bargaining_curves_and_scenarios() -> None:

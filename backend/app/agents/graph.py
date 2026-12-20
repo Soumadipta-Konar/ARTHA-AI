@@ -991,7 +991,12 @@ class NegotiationMultiAgentGraph:
             return rl_proposal
 
         # Default "hybrid": defend extreme lowballs (< 65% of floor), else blend GT + RL.
-        nash_price = float(gt_decision.snapshot["nash_price"])
+        raw_nash = gt_decision.snapshot.get("nash_price")
+        nash_note = (
+            format_inr(float(raw_nash))
+            if (gt_decision.snapshot.get("zopa_exists") and raw_nash is not None)
+            else "N/A (no ZOPA)"
+        )
         if buyer_offer is not None and buyer_offer < min_price * 0.65:
             return StrategicProposal(
                 action=NegotiationAction.REJECT,
@@ -1013,7 +1018,7 @@ class NegotiationMultiAgentGraph:
                 proposed_price=round(buyer_offer, 2),
                 rationale=(
                     f"Hybrid (GT+RL): accepted {format_inr(buyer_offer)} clearing Nash target "
-                    f"{format_inr(nash_price)}."
+                    f"{nash_note}."
                 ),
                 confidence=0.95,
             )
@@ -1031,7 +1036,7 @@ class NegotiationMultiAgentGraph:
                 proposed_price=rl_price,
                 rationale=(
                     f"Hybrid (RL+GT): {rl_proposal.rationale} "
-                    f"Cross-checked with Nash={format_inr(nash_price)}."
+                    f"Cross-checked with Nash={nash_note}."
                 ),
                 confidence=rl_proposal.confidence,
                 metadata=rl_proposal.metadata,

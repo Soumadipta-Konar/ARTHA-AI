@@ -72,7 +72,12 @@ class AdaptiveAgenticStrategy:
             inventory_qty=inventory_qty,
             demand_index=demand_index,
         )
-        nash_price = float(gt_decision.snapshot["nash_price"])
+        raw_nash = gt_decision.snapshot.get("nash_price")
+        nash_price: Optional[float] = (
+            float(raw_nash)
+            if (gt_decision.snapshot.get("zopa_exists") and raw_nash is not None)
+            else None
+        )
         offer_trend = memory.observed_facts.offer_trend
 
         # 1. Tough reservation-safe acceptance checks (never fold on a discount in Round 1).
@@ -89,6 +94,7 @@ class AdaptiveAgenticStrategy:
                 )
             near_nash = (
                 bool(gt_decision.snapshot.get("zopa_exists"))
+                and nash_price is not None
                 and buyer_offer >= nash_price
                 and current_round >= 4
             )
@@ -101,12 +107,13 @@ class AdaptiveAgenticStrategy:
                 or (current_round >= 2 and (buyer_offer >= high_margin_floor or near_nash))
                 or late_viable
             ):
+                nash_note = format_inr(nash_price) if nash_price is not None else "target floor"
                 return AgenticDecisionResult(
                     proposal=StrategicProposal(
                         action=NegotiationAction.ACCEPT,
                         proposed_price=round(buyer_offer, 2),
                         rationale=(
-                            f"Agentic accept: {format_inr(buyer_offer)} clears Nash ({format_inr(nash_price)}) "
+                            f"Agentic accept: {format_inr(buyer_offer)} clears Nash ({nash_note}) "
                             f"and opportunity-cost threshold ({format_inr(opp_cost)})."
                         ),
                         confidence=0.95,
@@ -240,8 +247,9 @@ class AdaptiveAgenticStrategy:
                     min_acceptable_price=min_acceptable_price,
                     max_concession_per_turn=max_concession_per_turn,
                 )
-                # Blend toward Nash floor so we don't over-concede on competitor pressure
-                comp_price = round(max(min_acceptable_price, max(comp_price, nash_price * 0.98 if nash_price > min_acceptable_price else comp_price)), 2)
+                # Blend toward Nash floor when ZOPA exists so we don't over-concede on competitor pressure
+                if nash_price is not None and nash_price > min_acceptable_price:
+                    comp_price = round(max(min_acceptable_price, max(comp_price, nash_price * 0.98)), 2)
                 chosen_prop = StrategicProposal(
                     action=comp_action,
                     proposed_price=comp_price,

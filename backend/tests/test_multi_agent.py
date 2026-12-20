@@ -57,6 +57,9 @@ def test_market_agent_scarcity_and_competition_signals(db_session: Session) -> N
     scarce_product = db_session.scalar(select(Product).where(Product.sku == "DECK-PHANTOM-V4"))
     abundant_product = db_session.scalar(select(Product).where(Product.sku == "STL-GHOST-M2"))
     assert scarce_product is not None and abundant_product is not None
+    scarce_product.inventory.quantity_available = 2
+    abundant_product.inventory.quantity_available = 9
+    db_session.commit()
 
     market = MarketAgent()
     scarce_ctx = market.get_market_context(

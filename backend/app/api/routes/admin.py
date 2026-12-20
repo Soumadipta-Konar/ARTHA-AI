@@ -11,13 +11,20 @@ from app.api.dependencies import (
     get_ingestion_tools,
     get_rag_pipeline,
 )
-from app.api.schemas.admin import GraphIngestResponse, RagIngestRequest, RagIngestResponse
+from app.api.schemas.admin import (
+    GraphIngestResponse,
+    RagIngestRequest,
+    RagIngestResponse,
+    RestockRequest,
+    RestockResponse,
+)
 from app.core.config import BACKEND_DIR, BASE_DIR
 from app.core.security import require_admin_api_key
 from app.database.db import get_db
 from app.graph.client import Neo4jGraphClient
 from app.graph.ingestion import GraphIngestionPipeline
 from app.rag.embeddings import EmbedderProtocol
+from app.services.seed_service import restock_catalog
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -111,3 +118,17 @@ def ingest_knowledge_graph(
         neo4j_synced=report.neo4j_synced,
         neo4j_sync_details=report.neo4j_sync_details,
     )
+
+
+@router.post(
+    "/inventory/restock",
+    response_model=RestockResponse,
+    dependencies=[Depends(require_admin_api_key)],
+)
+def restock_inventory(
+    payload: RestockRequest = RestockRequest(),
+    db: Session = Depends(get_db),
+) -> RestockResponse:
+    """Restock catalog inventory up to configured target/min quantities (Admin API Key required)."""
+    updated = restock_catalog(db, min_quantity=payload.min_quantity)
+    return RestockResponse(inventory=updated)

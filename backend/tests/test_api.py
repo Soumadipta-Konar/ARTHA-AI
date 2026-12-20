@@ -209,3 +209,30 @@ def test_negotiation_api_lifecycle_and_analytics(db_session: Session) -> None:
     assert s_data["accepted_sessions"] == 1
     assert s_data["total_realized_profit"] > 0
     _assert_no_seller_secrets(s_data)
+
+
+def test_admin_restock_inventory_restores_stock(db_session: Session) -> None:
+    """Verify POST /api/admin/inventory/restock restores depleted SKUs."""
+    client = _build_test_client(db_session)
+    admin_key = get_settings().ADMIN_API_KEY
+
+    products = client.get("/api/products").json()
+    assert len(products) == 6
+
+    from sqlalchemy import select
+    from app.database.models import Inventory
+    for inv in db_session.scalars(select(Inventory)).all():
+        inv.quantity_available = 0
+    db_session.commit()
+
+    unauth = client.post("/api/admin/inventory/restock", json={})
+    assert unauth.status_code == 401
+
+    res = client.post(
+        "/api/admin/inventory/restock",
+        headers={"X-Admin-API-Key": admin_key},
+        json={"min_quantity": 30},
+    )
+    assert res.status_code == 200
+    inv_map = res.json()["inventory"]
+    assert all(qty >= 30 for qty in inv_map.values())

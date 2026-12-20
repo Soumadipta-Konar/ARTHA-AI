@@ -21,6 +21,11 @@ import type {
   RoleFilteredTraceResponse,
 } from "../types/api";
 
+const FLOW_PATH = [
+  "start", "session_memory_loader", "intent_risk_classifier", "supervisor",
+  "execute_planned_tools", "evidence_sufficiency", "strategy_evaluation", "finalize",
+];
+
 const NODE_POSITIONS: Record<string, { x: number; y: number }> = {
   start: { x: 20, y: 150 },
   session_memory_loader: { x: 200, y: 150 },
@@ -39,6 +44,13 @@ export function ObservatoryPage() {
   const [selectedSessionId, setSelectedSessionId] = useState<string>("");
   const [trace, setTrace] = useState<RoleFilteredTraceResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sweep, setSweep] = useState(0);
+
+  useEffect(() => {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => setSweep((s) => (s + 1) % FLOW_PATH.length), 1100);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     Promise.all([
@@ -66,16 +78,18 @@ export function ObservatoryPage() {
         n.id === "finalize" ||
         (n.id === "execute_planned_tools" && activeTools.length > 0) ||
         n.id === "supervisor";
+      const active = FLOW_PATH[sweep] === n.id;
       return {
         id: n.id,
         position: pos,
+        className: `rf-node ${active ? "rf-node-active" : ""}`,
         data: {
           label: `${n.label}\n(${n.kind})`,
         },
         style: {
-          background: highlight ? "#EFF6FF" : "#FFFFFF",
+          background: active ? "#DBEAFE" : highlight ? "#EFF6FF" : "#FFFFFF",
           color: "#0F172A",
-          border: highlight ? "1.5px solid #2563EB" : "1px solid #CBD5E1",
+          border: active || highlight ? "1.5px solid #2563EB" : "1px solid #CBD5E1",
           borderRadius: "8px",
           fontSize: "11px",
           fontWeight: 600,
@@ -86,7 +100,7 @@ export function ObservatoryPage() {
         },
       };
     });
-  }, [topology, trace]);
+  }, [topology, trace, sweep]);
 
   const flowEdges: Edge[] = useMemo(() => {
     if (!topology) return [];
@@ -95,11 +109,14 @@ export function ObservatoryPage() {
       source: e.source,
       target: e.target,
       label: e.label,
-      animated: Boolean(e.conditional),
-      style: { stroke: e.conditional ? "#2563EB" : "#94A3B8", strokeWidth: 1.5 },
+      animated: true,
+      style: {
+        stroke: e.conditional || FLOW_PATH[sweep] === e.source ? "#2563EB" : "#94A3B8",
+        strokeWidth: FLOW_PATH[sweep] === e.source ? 3 : 1.5,
+      },
       labelStyle: { fontSize: 10, fill: "#64748B" },
     }));
-  }, [topology]);
+  }, [topology, sweep]);
 
   const devTrace = trace?.decision_trace;
 

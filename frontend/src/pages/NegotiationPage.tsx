@@ -22,6 +22,7 @@ import {
   submitOffer,
 } from "../api/client";
 import { formatCompactCurrency, formatCurrency, Panel, StatusBadge } from "../components/ui";
+import { TypingDots } from "../components/motion";
 import { useViewerRole } from "../context/RoleContext";
 import type {
   MessageHistoryItem,
@@ -375,7 +376,7 @@ export function NegotiationPage() {
                 {offers.map((offer, idx) => (
                   <div
                     key={`${offer.round_number}-${offer.actor}-${idx}`}
-                    className="flex items-center justify-between rounded border border-subtle bg-elevated px-2.5 py-1.5 text-xs"
+                    className="offer-in flex items-center justify-between rounded border border-subtle bg-elevated px-2.5 py-1.5 text-xs"
                   >
                     <div>
                       <span className="font-numeric text-muted">R{offer.round_number}</span>{" "}
@@ -410,7 +411,7 @@ export function NegotiationPage() {
                 return (
                   <div
                     key={`${msg.round_number}-${idx}`}
-                    className={`flex ${isBuyer ? "justify-end" : "justify-start"}`}
+                    className={`flex ${isBuyer ? "justify-end msg-in-right" : "justify-start msg-in-left"}`}
                   >
                     <div
                       className={`max-w-[88%] rounded-md border px-3.5 py-2.5 text-xs sm:text-sm space-y-1.5 ${
@@ -441,6 +442,10 @@ export function NegotiationPage() {
                   </div>
                 );
               })}
+
+              {sending && (
+                <div className="flex justify-start msg-in-left"><TypingDots /></div>
+              )}
 
               {session.status === "ACCEPTED" && (
                 <div className="rounded-md border border-status-success/30 bg-emerald-50 p-3 flex items-center justify-between text-xs">

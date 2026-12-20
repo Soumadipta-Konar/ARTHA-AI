@@ -102,6 +102,13 @@ export function GraphExplorerPage() {
             height: 24,
             "border-width": 2,
             "border-color": "#E2E8F0",
+            opacity: 0,
+            "underlay-color": "#2563EB",
+            "underlay-opacity": 0.12,
+            "underlay-padding": 4,
+            "underlay-shape": "ellipse",
+            "transition-property": "opacity, background-color, border-width",
+            "transition-duration": 250,
           },
         },
         {
@@ -137,12 +144,20 @@ export function GraphExplorerPage() {
             "font-size": "8px",
             color: "#64748B",
             "text-rotation": "autorotate",
+            opacity: 0,
+            "line-style": "dashed",
+            "line-dash-pattern": [6, 4],
           },
         },
+        { selector: ".faded", style: { opacity: 0.12 } },
+        { selector: "edge.hl", style: { "line-color": "#2563EB", "target-arrow-color": "#2563EB", width: 2.5, opacity: 1 } },
+        { selector: "node.hl", style: { "underlay-opacity": 0.35, "underlay-padding": 10 } },
       ],
       layout: {
         name: "cose",
-        animate: false,
+        animate: "end" as unknown as boolean,
+        animationDuration: 1100,
+        animationEasing: "ease-out-cubic",
         nodeRepulsion: () => 5500,
         idealEdgeLength: () => 95,
         padding: 24,
@@ -155,8 +170,47 @@ export function GraphExplorerPage() {
       if (found) setSelectedNode(found);
     });
 
+    // hover: spotlight a node's neighbourhood
+    cy.on("mouseover", "node", (evt) => {
+      const hood = evt.target.closedNeighborhood();
+      cy.elements().not(hood).addClass("faded");
+      hood.addClass("hl");
+    });
+    cy.on("mouseout", "node", () => cy.elements().removeClass("faded hl"));
+
+    // staggered fade-in once the layout settles
+    const reveal = () => {
+      cy.nodes().animate({ style: { opacity: 1 } }, { duration: 600 });
+      cy.edges().animate({ style: { opacity: 1 } }, { duration: 900 });
+    };
+    cy.one("layoutstop", reveal);
+    const failSafe = window.setTimeout(reveal, 2500);
+
+    // continuous motion: breathing halos + marching dashes (edges of selection flow faster)
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    let raf = 0, last = 0;
+    const tick = (t: number) => {
+      raf = requestAnimationFrame(tick);
+      if (t - last < 40 || cy.destroyed()) return;
+      last = t;
+      cy.batch(() => {
+        cy.nodes().forEach((n, i) => {
+          const wave = 0.5 + 0.5 * Math.sin(t / 650 + i * 0.7);
+          const sel = n.selected();
+          n.style({ "underlay-padding": (sel ? 8 : 3) + wave * (sel ? 10 : 5), "underlay-opacity": (sel ? 0.28 : 0.1) + wave * 0.12 });
+        });
+        const hot = cy.nodes(":selected").connectedEdges();
+        cy.edges().style("line-dash-offset", -(t / 60) % 20);
+        hot.style({ "line-color": "#2563EB", "line-dash-offset": -(t / 25) % 20, width: 2.5 });
+        cy.edges().not(hot).style({ "line-color": "#CBD5E1", width: 1.5 });
+      });
+    };
+    if (!reduced) raf = requestAnimationFrame(tick);
+
     cyRef.current = cy;
     return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(failSafe);
       cy.destroy();
       cyRef.current = null;
     };

@@ -1,15 +1,18 @@
 import type { ReactNode } from "react";
+import { CountUp } from "./motion";
 
 export function Panel({
   children,
   className = "",
+  interactive = false,
 }: {
   children: ReactNode;
   className?: string;
+  interactive?: boolean;
 }) {
   return (
     <div
-      className={`rounded-card border border-subtle bg-surface shadow-card ${className}`}
+      className={`panel-anim rounded-card border border-subtle bg-surface shadow-card ${interactive ? "panel-interactive" : ""} ${className}`}
     >
       {children}
     </div>
@@ -52,10 +55,10 @@ export function MetricTile({
   mono?: boolean;
 }) {
   return (
-    <Panel className="p-4">
+    <Panel className="p-4" interactive>
       <p className="text-xs font-medium text-muted">{label}</p>
       <p className={`mt-1 text-xl font-semibold text-ink ${mono ? "font-numeric" : ""}`}>
-        {value}
+        <CountUp value={value} />
       </p>
       {hint && <p className="mt-1 text-[11px] text-muted">{hint}</p>}
     </Panel>

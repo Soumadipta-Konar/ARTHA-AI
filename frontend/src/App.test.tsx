@@ -78,6 +78,8 @@ const mockProducts = [
 
 describe("ARTHA AI Frontend Pages & Auth Separation", () => {
   beforeEach(() => {
+    window.localStorage.clear();
+    delete apiClient.apiClient.defaults.headers.common.Authorization;
     vi.resetAllMocks();
     vi.mocked(apiClient.fetchHealth).mockResolvedValue(mockHealth);
     vi.mocked(apiClient.fetchHealthDetails).mockResolvedValue(mockDevHealth);

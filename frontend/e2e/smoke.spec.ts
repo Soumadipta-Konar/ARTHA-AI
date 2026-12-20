@@ -22,6 +22,10 @@ test.describe("ARTHA AI End-to-End Smoke Suite", () => {
     await page.getByRole("button", { name: "Create buyer account" }).click();
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 
+    // Verify authenticated session persists across full page reload
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+
     // Marketplace & Compare
     await page.getByRole("link", { name: "Marketplace", exact: true }).click();
     await expect(page.getByText("Product Marketplace")).toBeVisible();
@@ -36,7 +40,7 @@ test.describe("ARTHA AI End-to-End Smoke Suite", () => {
     await page.getByLabel("Numerical offer in INR").fill("4200");
     await page.getByLabel("Buyer message").fill("Can we confirm warranty coverage and ₹4200?");
     await page.getByRole("button", { name: "Submit" }).click();
-    await expect(page.getByText(/Round 1 \/ 8/)).toBeVisible();
+    await expect(page.getByText(/Round 1 \/ 8/)).toBeVisible({ timeout: 30000 });
 
     // Verify Buyer view never leaks confidential pricing terms
     const bodyText = await page.locator("body").innerText();

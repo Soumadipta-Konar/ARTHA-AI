@@ -50,6 +50,8 @@ vi.mock("./api/client", () => {
 
 describe("Role-Based Access Guards & Google Sign-In UI", () => {
   beforeEach(() => {
+    window.localStorage.clear();
+    delete apiClient.apiClient.defaults.headers.common.Authorization;
     vi.resetAllMocks();
     vi.mocked(apiClient.fetchHealth).mockResolvedValue({
       status: "ok",
@@ -175,5 +177,44 @@ describe("Role-Based Access Guards & Google Sign-In UI", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it("restores persisted session via /auth/me across reloads and clears storage on logout", async () => {
+    const futureExp = Math.floor(Date.now() / 1000) + 3600;
+    window.localStorage.setItem(
+      "artha_auth_session_v1",
+      JSON.stringify({ token: "cached-google-token", expiresAt: futureExp })
+    );
+    vi.mocked(apiClient.fetchCurrentAccount).mockResolvedValue({
+      id: "u3",
+      username: "g_cached",
+      role: "developer",
+      auth_provider: "google",
+      email: "dev@example.com",
+      email_verified: true,
+      display_name: "Cached Dev",
+      session_expires_at: futureExp,
+    });
+    vi.mocked(apiClient.apiClient.post).mockResolvedValue({ status: 204 } as any);
+
+    render(
+      <MemoryRouter initialEntries={["/developer"]}>
+        <AppContent />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Developer Console" })).toBeInTheDocument();
+    });
+    expect(apiClient.fetchCurrentAccount).toHaveBeenCalledTimes(1);
+    expect(apiClient.apiClient.defaults.headers.common.Authorization).toBe(
+      "Bearer cached-google-token"
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await waitFor(() => {
+      expect(window.localStorage.getItem("artha_auth_session_v1")).toBeNull();
+      expect(apiClient.apiClient.defaults.headers.common.Authorization).toBeUndefined();
+    });
   });
 });

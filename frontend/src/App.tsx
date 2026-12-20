@@ -39,8 +39,11 @@ function PageLoader() {
 }
 
 function RequireAuth({ children }: { children: ReactNode }) {
-  const { account } = useViewerRole();
+  const { account, restoring } = useViewerRole();
   const location = useLocation();
+  if (restoring) {
+    return <PageLoader />;
+  }
   if (!account) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
@@ -48,8 +51,11 @@ function RequireAuth({ children }: { children: ReactNode }) {
 }
 
 function RequireDeveloper({ children }: { children: ReactNode }) {
-  const { account, role } = useViewerRole();
+  const { account, role, restoring } = useViewerRole();
   const location = useLocation();
+  if (restoring) {
+    return <PageLoader />;
+  }
   if (!account) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }

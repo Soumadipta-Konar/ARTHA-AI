@@ -284,6 +284,7 @@ def parse_offer(
 def _scheduled_counter(state: DecisionState, buyer_offer: Optional[Decimal]) -> Decimal:
     """Compute shrinking concession step strictly within [floor_price, last_seller_price]."""
     last_price = quantize_inr(state.last_seller_price)
+    asking = max(last_price, quantize_inr(state.asking_price))
     floor = quantize_inr(state.floor_price)
     target = max(floor, quantize_inr(state.target_price))
 
@@ -296,7 +297,11 @@ def _scheduled_counter(state: DecisionState, buyer_offer: Optional[Decimal]) -> 
     if buyer_offer is not None and buyer_offer >= floor:
         anchor = min(last_price, buyer_offer)
         gap = max(Decimal("0.00"), last_price - anchor)
-        candidate = last_price - (gap * weight)
+        step_candidate = last_price - (gap * weight)
+        denom = Decimal(str(max(state.max_rounds - 1, 1)))
+        progress = min(Decimal("1.0"), Decimal(str(max(state.round, 1))) / denom)
+        schedule_candidate = asking - ((asking - floor) * progress)
+        candidate = min(step_candidate, max(floor, schedule_candidate))
     else:
         anchor = min(last_price, target)
         if anchor >= last_price:
@@ -352,7 +357,7 @@ def decide(state: DecisionState, parsed: ParsedOffer) -> PolicyDecision:
         if offer >= last_price:
             return PolicyDecision(
                 action="accept",
-                price=offer,
+                price=last_price,
                 reason_code="ACCEPTED_AT_OR_ABOVE_ASK",
             )
         step = _scheduled_counter(state, None)
@@ -369,11 +374,11 @@ def decide(state: DecisionState, parsed: ParsedOffer) -> PolicyDecision:
 
     scheduled = _scheduled_counter(state, offer)
 
-    # Accept only at a real buyer offer (or seller's existing offer), never at a derived floor.
+    # Accept only at a real buyer offer (capped at seller's standing offer), never at a derived floor.
     if offer >= last_price:
         return PolicyDecision(
             action="accept",
-            price=offer,
+            price=last_price,
             reason_code="ACCEPTED_AT_OR_ABOVE_ASK",
         )
 

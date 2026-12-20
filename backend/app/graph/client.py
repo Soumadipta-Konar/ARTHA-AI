@@ -1,11 +1,13 @@
 """Neo4j AuraDB driver wrapper and explicit local graph fallback index."""
 
+import copy
 from pathlib import Path
 from threading import Lock
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 import networkx as nx
 
+from app.core.cache import TTLCache
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.graph.cypher_queries import (
@@ -250,6 +252,19 @@ class Neo4jGraphClient:
         self._driver = driver
         self._lock = Lock()
         self._local_fallback: Optional[LocalGraphIndex] = None
+        self._neighborhood_cache: TTLCache[Dict[str, Any]] = TTLCache(
+            max_entries=128,
+            ttl_seconds=300.0,
+        )
+        self._subgraph_cache: TTLCache[Dict[str, Any]] = TTLCache(
+            max_entries=16,
+            ttl_seconds=300.0,
+        )
+
+    def clear_cache(self) -> None:
+        """Invalidate cached Neo4j / fallback graph query results."""
+        self._neighborhood_cache.clear()
+        self._subgraph_cache.clear()
 
     @property
     def is_configured(self) -> bool:
@@ -376,6 +391,7 @@ class Neo4jGraphClient:
 
         upserted_nodes = 0
         upserted_edges = 0
+        self.clear_cache()
         with driver.session(database=self.database) as session:
             for label_name, rows in nodes_by_label.items():
                 # Label name is strictly from NodeLabel Enum (never user input).
@@ -423,6 +439,11 @@ class Neo4jGraphClient:
                 "graph_backend": "none",
                 "neo4j_connected": False,
             }
+
+        cache_key = (tuple(sorted(clean_skus)), max_hops, limit, self.is_configured)
+        cached = self._neighborhood_cache.get(cache_key)
+        if cached is not None:
+            return copy.deepcopy(cached)
 
         if self.is_configured:
             try:
@@ -475,13 +496,15 @@ class Neo4jGraphClient:
                     if ev_cid and ev_cid not in evidence_chunk_ids:
                         evidence_chunk_ids.append(str(ev_cid))
 
-                return {
+                res_payload = {
                     "facts": facts[:limit],
                     "evidence_chunk_ids": evidence_chunk_ids,
                     "related_skus": sorted(related_skus),
                     "graph_backend": "neo4j_auradb",
                     "neo4j_connected": True,
                 }
+                self._neighborhood_cache.set(cache_key, copy.deepcopy(res_payload))
+                return res_payload
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Neo4j runtime query failed (%s); degrading to local fallback.", exc)
 
@@ -497,10 +520,16 @@ class Neo4jGraphClient:
         res = local.query_product_neighborhood(skus=clean_skus, max_hops=max_hops, limit=limit)
         res["graph_backend"] = "local_graph_fallback"
         res["neo4j_connected"] = False
+        self._neighborhood_cache.set(cache_key, copy.deepcopy(res))
         return res
 
     def get_public_explorer_subgraph(self, *, limit: int = 80) -> Dict[str, Any]:
-        """Return public subgraph from Neo4j if connected, else local snapshot fallback."""
+        """Return public subgraph from Neo4j if connected, else local snapshot fallback (cached)."""
+        cache_key = (limit, self.is_configured)
+        cached = self._subgraph_cache.get(cache_key)
+        if cached is not None:
+            return copy.deepcopy(cached)
+
         if self.is_configured:
             try:
                 rows = self.execute_read(QUERY_PUBLIC_GRAPH_EXPLORER, {"limit": limit})
@@ -532,12 +561,14 @@ class Neo4jGraphClient:
                             "provenance_type": row.get("rel_provenance"),
                         }
                     )
-                return {
+                sub_payload = {
                     "nodes": list(nodes.values()),
                     "edges": edges,
                     "graph_backend": "neo4j_auradb",
                     "neo4j_connected": True,
                 }
+                self._subgraph_cache.set(cache_key, copy.deepcopy(sub_payload))
+                return sub_payload
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Neo4j explorer query failed (%s); falling back to local graph.", exc)
 
@@ -547,6 +578,8 @@ class Neo4jGraphClient:
             "local_graph_fallback" if local.graph.number_of_nodes() > 0 else "unavailable"
         )
         sub["neo4j_connected"] = False
+        if sub["graph_backend"] != "unavailable":
+            self._subgraph_cache.set(cache_key, copy.deepcopy(sub))
         return sub
 
     def close(self) -> None:

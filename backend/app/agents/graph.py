@@ -131,7 +131,20 @@ class RuntimeContext:
 
 def _clip_excerpt(content: str, limit: int = 320) -> str:
     """Clip retrieved knowledge strictly on complete sentence boundaries."""
-    cleaned = " ".join(str(content).split()).strip()
+    lines: List[str] = []
+    for raw_ln in str(content).splitlines():
+        ln = raw_ln.strip()
+        if not ln or ln.startswith("#"):
+            continue
+        ln = re.sub(r"^[-*]\s+", "", ln)
+        ln = re.sub(r"\*\*(.*?)\*\*", r"\1", ln)
+        if ln.startswith(("Category:", "Market Price:", "Specifications:")):
+            continue
+        if ln.startswith("Description:"):
+            ln = ln[len("Description:") :].strip()
+        if ln:
+            lines.append(ln)
+    cleaned = " ".join(lines).strip()
     if not cleaned:
         return ""
     sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", cleaned) if s.strip()]

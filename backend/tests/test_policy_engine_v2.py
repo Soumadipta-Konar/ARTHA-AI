@@ -373,3 +373,67 @@ def test_developer_trace_and_analytics_never_expose_floor_on_lowball_attack(
     combined = json.dumps(trace_json) + json.dumps(analytics_json)
     assert floor_str_2dp not in combined
     assert floor_str_int not in combined
+
+
+def test_spec_inquiry_includes_clean_grounded_note(
+    db_session: Session,
+) -> None:
+    """Ask Warranty & Specs inquiry must return clean sentence-bounded prose without # or ellipsis."""
+    from types import SimpleNamespace
+    from app.agents.graph import _clip_excerpt
+
+    faq_warranty_chunk = (
+        "## Warranty & Escrow Verification\n"
+        "- Every unit undergoes clean-room bench diagnostics before encrypted escrow dispatch.\n"
+        "- All BIO-ADREN-S3 units include a 24-month regulator seal warranty."
+    )
+    clipped = _clip_excerpt(faq_warranty_chunk)
+    assert "clean-room bench diagnostics" in clipped
+    assert "#" not in clipped
+    assert "..." not in clipped
+
+    class _StubRAGPipeline:
+        def retrieve(self, db: Session, *, query: str, top_k: int = 3, filters=None):
+            return SimpleNamespace(
+                chunks=[
+                    SimpleNamespace(
+                        chunk_id="faq-warranty-1",
+                        doc_key="product_faq.md",
+                        title="Product FAQ",
+                        metadata={"section": "Warranty & Escrow Verification"},
+                        content=faq_warranty_chunk,
+                        dense_rank=1,
+                        dense_score=0.92,
+                        sparse_rank=1,
+                        sparse_score=0.91,
+                        rrf_score=0.95,
+                        rerank_score=0.96,
+                    )
+                ],
+                low_confidence=False,
+            )
+
+    seed_database(db_session)
+    product = db_session.scalar(select(Product).where(Product.sku == "BIO-ADREN-S3"))
+    assert product is not None
+
+    engine = NegotiationEngine(
+        seller_agent=SellerAgent(rag_pipeline=_StubRAGPipeline()),
+        response_generator=ResponseGenerator(llm_call_fn=None),
+    )
+    session = engine.start_negotiation(db_session, product_id=product.id, strategy="agentic")
+    turn = engine.process_turn(
+        db_session,
+        session_id=session.id,
+        buyer_message="What are the warranty terms and seal specs for BIO-ADREN-S3?",
+        buyer_offer=None,
+    )
+    assert len(turn.retrieved_doc_refs) == 1
+    assert turn.retrieved_doc_refs[0]["doc_key"] == "product_faq.md"
+    assert "Verified spec note:" in turn.seller_message
+    assert "clean-room bench diagnostics" in turn.seller_message
+    note_part = turn.seller_message.split("Verified spec note:", 1)[1].strip()
+    assert len(note_part) > 20
+    assert "#" not in turn.seller_message
+    assert "..." not in turn.seller_message
+

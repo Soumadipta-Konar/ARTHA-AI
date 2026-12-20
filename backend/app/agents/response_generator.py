@@ -406,8 +406,14 @@ class ResponseGenerator:
         cleaned_lines: List[str] = []
         for raw_ln in str(raw_excerpt).splitlines():
             ln = raw_ln.strip()
-            if not ln or ln.startswith("#"):
+            if not ln:
                 continue
+            if ln.startswith("#"):
+                # Strip markdown heading prefix; keep inline bullet prose if collapsed onto same line.
+                if " - " in ln:
+                    ln = ln.split(" - ", 1)[1].strip()
+                else:
+                    continue
             ln = re.sub(r"^[-*]\s+", "", ln)
             ln = re.sub(r"\*\*(.*?)\*\*", r"\1", ln)
             if ln.startswith(("Category:", "Market Price:", "Specifications:")):
